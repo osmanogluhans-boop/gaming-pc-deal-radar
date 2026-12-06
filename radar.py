@@ -291,6 +291,11 @@ def scan_nbb(state, candidates):
         watch["retry_after"] = (now + timedelta(seconds=NBB_BLOCK_COOLDOWN)).isoformat()
         LOG.warning("NBB HTTP %s, pause 6h; no bypass.", res.status_code)
         return
+    if res.status_code == 404:
+        watch["status"] = "http_404"
+        watch["retry_after"] = (now + timedelta(hours=24)).isoformat()
+        LOG.warning("NBB: Suchseite 404, pausiert fuer 24h; neue Shop-URL erforderlich.")
+        return
     if res.status_code != 200 or "text/html" not in res.headers.get("content-type", ""):
         watch["status"] = f"http_{res.status_code}"
         return
