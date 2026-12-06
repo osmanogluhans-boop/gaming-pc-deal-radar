@@ -24,3 +24,12 @@ jobs:
         run: |
           python -m pip install -r requirements.txt -r requirements-local.txt
           python -c "import requests, bs4, playwright; print('Python modules OK')"
+      - name: Gespeicherte Filteradressen pruefen
+        run: |
+          python - <<'PY'
+          import local_browser
+          for shop, url in local_browser.SOURCES:
+              ok, reason = local_browser.valid_saved_search(url, shop)
+              assert ok, f"{shop}: {reason}"
+              print(shop, "DDR5, RTX-Filter, 0% Kampagne und Preis aufsteigend OK")
+          PY
