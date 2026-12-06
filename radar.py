@@ -17,6 +17,9 @@ TIMEOUT = 15
 CYBERPORT_URL = "https://www.cyberport.de/gaming/gaming-pcs.html?sortBy=PRD-2B1T_de_price_asc&range%5Bfacets.Arbeitsspeicher.valuesDisplayOrder%5D=22%3A&range%5Bfacets.Gesamtkapazit%25c3%25a4tMassenspeicher.valuesDisplayOrder%5D=43%3A&refinementList%5Bfacets.Grafikchip.values%5D%5B0%5D=Radeon%20RX%209070%20XT&refinementList%5Bfacets.Grafikchip.values%5D%5B1%5D=GeForce%20RTX%205090&refinementList%5Bfacets.Grafikchip.values%5D%5B2%5D=GeForce%20RTX%205070%20Ti&refinementList%5Bfacets.Grafikchip.values%5D%5B3%5D=GeForce%20RTX%205080&refinementList%5Bfacets.Grafikchip.values%5D%5B4%5D=GeForce%20RTX%205070"
 CYBERPORT_INTERVAL = 15 * 60
 CYBERPORT_BLOCK_COOLDOWN = 6 * 60 * 60
+NBB_URL = "https://www.notebooksbilliger.de/produkte/gaming?zsorting=niedrigster_preis_zuerst&grafikkarte=grafikkarte__%23__geforce_rtx_5070,grafikkarte__%23__geforce_rtx_5070ti,grafikkarte__%23__geforce_rtx_5080,grafikkarte__%23__geforce_rtx_5090,grafikkarte__%23__geforce_rtx_5060&produkttyp=propertygroupname__%23__pc,propertygroupname__%23__notebooks&arbeitsspeicher=28-128"
+NBB_INTERVAL = 15 * 60
+NBB_BLOCK_COOLDOWN = 6 * 60 * 60
 SESSION = requests.Session()
 SESSION.headers.update({
     "User-Agent": "Mozilla/5.0 (compatible; GamingPCDealRadar/1.0; price-monitor; no-login)",
@@ -44,7 +47,7 @@ SOURCES = [
     ("Dubaro", "https://www.dubaro.de/"),
     ("Memory PC", "https://www.memorypc.de/"),
     # Cyberport uses scan_cyberport with low request rate.
-    # notebooksbilliger is paused while its listing URLs are unverified.
+    # notebooksbilliger uses the user-supplied URL and scan_nbb.
 ]
 
 def fetch(url):
@@ -231,6 +234,93 @@ def scan_cyberport(state, candidates):
     # No alert without independently confirmed zero-percent 24m financing.
 
 
+
+def nbb_listing_products(soup):
+    """Only candidate desktop-PC cards with RTX 5070+; exclude laptops and 5060."""
+    found = {}
+    for a in soup.select("a[href]"):
+        target = urljoin("https://www.notebooksbilliger.de", a.get("href", "")).split("#")[0]
+        parsed = urlparse(target)
+        if parsed.netloc not in ("www.notebooksbilliger.de", "notebooksbilliger.de"):
+            continue
+        if not (re.search(r"/(?:product|produkte|pc|gaming|\\d{6,})", parsed.path, re.I)):
+            continue
+        ancestor = a.find_parent(["article", "li"]) or a.parent
+        label = " ".join((a.get_text(" ", strip=True), ancestor.get_text(" ", strip=True)[:350] if ancestor else ""))
+        if not GPU.search(label):
+            continue
+        # Avoid standalone graphics cards, gaming notebooks, and RTX 5060.
+        if re.search(r"\b(?:notebook|laptop|grafikkarte\s*(?:oc|mit|8|12|16)|mobile|geforce\s*rtx\s*5060)\b", label, re.I):
+            continue
+        if not re.search(r"\b(?:gaming[\s-]*pc|desktop|tower|komplett[\s-]*pc|pc[\s-]*system|rechner)\b", label, re.I):
+            continue
+        if target.rstrip("/") == NBB_URL.split("?")[0]:
+            continue
+        found[target] = hashlib.sha256(label[:550].encode()).hexdigest()[:20]
+    return dict(list(found.items())[:80])
+
+
+def scan_nbb(state, candidates):
+    """Poll filtered NBB URL every 15m; inspect up to 3 changed cards per scan."""
+    now = datetime.now(timezone.utc)
+    watch = state.setdefault("nbb_watch", {})
+    last = watch.get("checked_at")
+    if last:
+        try:
+            if (now - datetime.fromisoformat(last)).total_seconds() < NBB_INTERVAL:
+                return
+        except ValueError:
+            pass
+    retry_at = watch.get("retry_after")
+    if retry_at:
+        try:
+            if now < datetime.fromisoformat(retry_at):
+                return
+        except ValueError:
+            pass
+    watch["checked_at"] = now.isoformat()
+    try:
+        res = SESSION.get(NBB_URL, timeout=TIMEOUT, allow_redirects=True)
+    except requests.RequestException as exc:
+        watch["status"] = "network_error"
+        LOG.warning("NBB listing unavailable: %s", str(exc)[:120])
+        return
+    if res.status_code in (403, 429):
+        watch["status"] = "blocked"
+        watch["retry_after"] = (now + timedelta(seconds=NBB_BLOCK_COOLDOWN)).isoformat()
+        LOG.warning("NBB HTTP %s, pause 6h; no bypass.", res.status_code)
+        return
+    if res.status_code != 200 or "text/html" not in res.headers.get("content-type", ""):
+        watch["status"] = f"http_{res.status_code}"
+        return
+    soup = BeautifulSoup(res.text[:2_500_000], "html.parser")
+    if any(v in soup.get_text(" ", strip=True)[:1800].lower() for v in
+           ("sorry, you have been blocked", "attention required", "access denied")):
+        watch["status"] = "blocked"
+        watch["retry_after"] = (now + timedelta(seconds=NBB_BLOCK_COOLDOWN)).isoformat()
+        return
+    cards = nbb_listing_products(soup)
+    if not cards:
+        watch["status"] = "no_visible_desktop_cards"
+        LOG.warning("NBB listing: no desktop product cards found; baseline unchanged.")
+        return
+    previous = watch.get("cards", {})
+    changed = [url for url, fingerprint in cards.items() if previous.get(url) != fingerprint]
+    pending = list(dict.fromkeys([u for u in watch.get("pending", []) if u in cards] + changed))
+    watch["cards"] = cards
+    watch["status"] = "ok"
+    watch["visible_desktop_products"] = len(cards)
+    watch["changed_products"] = len(changed)
+    watch["pending"] = pending[3:]
+    LOG.info("NBB: %d desktop candidates, %d changed, %d queued", len(cards), len(changed), len(pending))
+    for url in pending[:3]:
+        data = check_offer(url, "notebooksbilliger")
+        if data:
+            key = hashlib.sha256(url.encode()).hexdigest()[:20]
+            candidates[key] = data
+    # The listing is not a financing guarantee; automatic alerts remain off.
+
+
 def telegram(text):
     token=os.environ.get("TELEGRAM_BOT_TOKEN","").strip()
     chat=os.environ.get("TELEGRAM_CHAT_ID","").strip()
@@ -274,6 +364,7 @@ def main():
                 msg=f"Gaming-PC-Deal bestätigt\n{data['vendor']} · {data['price']:.2f} EUR\n{data['name']}\n{data['url']}"
                 if telegram(msg): state.setdefault("notified",{})[key]=data["price"]
     scan_cyberport(state, candidates)
+    scan_nbb(state, candidates)
     state["last_scan"]=datetime.now(timezone.utc).isoformat()
     # Limit public output to non-sensitive, product discovery metadata.
     state["candidates"]=dict(list(candidates.items())[-250:])
