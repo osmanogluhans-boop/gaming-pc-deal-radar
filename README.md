@@ -21,3 +21,7 @@ Kostenloses, vorsichtiges Recherche-/Monitoring-Grundgerüst für Fertig-Gaming-
 
 ## Nächste Ausbaustufe
 Ein auf Händler-/Produktseite bezogener Nachweis für Laufzeit, 0% effektiven Jahreszins und Gesamtpreis muss vor einer automatischen Benachrichtigung strukturiert validiert werden. Dazu sind pro Händler verlässliche Quellen und Tests nötig. Für personalisierte Amazon-Ratenangebote ist eine automatische Bestätigung ohne Kontozugriff nicht möglich.
+
+## Lokaler Windows-10-Browsermonitor
+
+Für die vier besonders wichtigen Händler steht jetzt eine kostenlose Windows-Variante bereit: **[Windows-Installationsanleitung](WINDOWS-ANLEITUNG.md)**. GitHub **Code → Download ZIP**, entpacken, `windows-einrichten.bat` und danach `windows-starten.bat` ausführen. Läuft nur bei eingeschaltetem und wachem Laptop. Die lokale Variante sammelt zunächst Kandidaten und **sendet keine unbestätigten Telegram-Schnäppchenmeldungen**.
