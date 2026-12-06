@@ -1,28 +1,34 @@
-# Windows 10 – fertige Händler-Suchlinks
+# Windows 10 – letzter Einrichtungsschritt
 
-## MediaMarkt ist eingerichtet
+**MediaMarkt und Saturn sind mit den von dir fertig eingestellten URLs schon eingebaut.** Du musst in den Shops nichts erneut anklicken und keine alte Filter-Einrichtung verwenden.
 
-Der vom Nutzer manuell zusammengestellte MediaMarkt-Link ist jetzt direkt im Scanner gespeichert. Er enthält:
-- Suche `ddr5`
-- Grafikkartenfilter RTX 5070 / 5070 Ti / 5080 / 5090
-- Kampagnenfilter `0% Finanzierung`
-- `sort=currentprice+asc` (Preis aufsteigend)
+## Wenn das Radar bereits auf deinem Laptop installiert ist
 
-Du musst für MediaMarkt die Filter **nicht erneut anklicken** und **nicht** das Programm `filter-einmal-einrichten.bat` ausführen.
+1. Im bisherigen schwarzen Fenster **Strg + C** drücken, damit das alte Programm stoppt.
+2. [Neue Datei `local_browser.py` herunterladen](https://raw.githubusercontent.com/osmanogluhans-boop/gaming-pc-deal-radar/main/local_browser.py) und im **bestehenden Programmordner** die alte `local_browser.py` ersetzen.
+3. `windows-starten.bat` doppelklicken. Das sichtbare Chrome-Fenster sollte zuerst die gefilterte MediaMarkt-Suche und danach die gefilterte Saturn-Suche öffnen.
 
-## Saturn ist ebenfalls eingerichtet
+**Keine Neuinstallation und kein weiteres Einrichtungsprogramm.**
 
-Der vom Nutzer manuell zusammengestellte Saturn-Link enthält dieselben geforderten Filter: DDR5, RTX 5070 / 5070 Ti / 5080 / 5090, die 0%-Finanzierungsaktion und Preis aufsteigend. Beide Suchadressen sind fest im lokalen Skript hinterlegt. Eine manuelle Filtereinrichtung ist nicht mehr notwendig.
+## Falls du ganz neu beginnst
 
-## Aktualisierung auf dem Windows-10-Laptop
+1. [Projekt-ZIP herunterladen](https://github.com/osmanogluhans-boop/gaming-pc-deal-radar/archive/refs/heads/main.zip), herunterladen und vollständig entpacken.
+2. `windows-einrichten.bat` einmal doppelklicken und die Python-/Chromium-Installation abschließen.
+3. `windows-starten.bat` doppelklicken.
 
-1. Im laufenden schwarzen Fenster `Strg+C` drücken.
-2. Nur die aktuelle `local_browser.py` aus GitHub herunterladen und im bisherigen Installationsordner ersetzen. Der Scanner prüft die URL selbst; die separate Einrichtungsdatei wird nicht mehr benötigt.
-3. `windows-starten.bat` doppelklicken. Eine neue Einrichtung ist im bisherigen Ordner nicht nötig.
-4. Prüfen, ob die Ergebnisse tatsächlich die gesetzten Shopfilter enthalten. Händler können die Filter im Laufe der Zeit verändern.
+## Was du im schwarzen Fenster sehen solltest
 
-**Noch kein geprüfter Deal-Alarm:** Das Skript kann mögliche Geräte und Preise sammeln, aber die konkrete produktbezogene Verfügbarkeit, vollständigen Kosten, Verkäufer und echte 0%-Finanzierung über mindestens 24 Monate noch nicht durchgehend sicher bestätigen. Deshalb sind automatische Telegram-Deal-Nachrichten weiterhin deaktiviert.
+- Logmeldungen mit `MediaMarkt: ... PC-Links` und `Saturn: ... PC-Links`.
+- Wenn ein Händler seinen Link verändert und die Filter nicht mehr erkennbar sind: entsprechende Warnung und Screenshot unter `local-data/filter-debug-<händler>.png`.
+- Produktkandidaten: `local-data/candidates.json`, Protokoll: `local-data/browser-monitor.log`.
+- Wiederholte Prüfung ungefähr alle fünf Minuten. Das Programm untersucht nur **bis zu fünf neue oder veränderte Produktseiten** pro Händler und Runde; nicht auf jeder Runde dieselben Artikel.
 
-**Cloud:** Das getrennte GitHub-Suchprogramm bleibt unverändert. Cyberport ist wegen Cloudflare-Sperre pausiert und notebooksbilliger wegen fehlerhafter Suchadressen.
+## Wichtige Einschränkungen
 
-**Sicherheit:** Das sichtbare Chrome kann eine `--no-sandbox`-Warnung anzeigen; diesen automatisierten Browser vorerst nicht dauerhaft unbeaufsichtigt lassen, bis eine sichere Startkonfiguration getestet ist. Keine Zugangsdaten veröffentlichen, keine Händler-Sperren umgehen.
+- Das Shop-Häkchen bei `0% Finanzierung` ist **noch kein Nachweis** für eine gültige Finanzierung mit 0 % effektivem Jahreszins, mindestens 24 Monaten und ohne Zusatzgebühren beim einzelnen Artikel.
+- Es gibt **noch keinen automatischen Telegram-Schnäppchenalarm**. Der Bot wurde zwar getestet, aber die Prüfung echter Finanzierungskonditionen ist noch nicht zuverlässig.
+- Die Cloud-Überwachung mit Cyberport und notebooksbilliger braucht keine Windows-Installation, doch Cyberport war zuletzt blockiert und notebooksbilliger lieferte HTTP 404.
+- Wenn Chrome eine `--no-sandbox`-Warnung anzeigt, diese Browserautomatisierung **vorerst nicht dauerhaft unbeaufsichtigt** ausführen. Laptop und Browser dürfen für den lokalen Scanner nicht schlafen.
+- Keine Shop-Logins, Käufe oder Kreditanträge durch den Scanner.
+
+[GitHub Actions – Cloudstatus](https://github.com/osmanogluhans-boop/gaming-pc-deal-radar/actions)
