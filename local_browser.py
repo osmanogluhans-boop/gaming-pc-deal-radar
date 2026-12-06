@@ -27,7 +27,7 @@ INTERVAL_SECONDS = 300
 SOURCES = [
     ("MediaMarkt", "https://www.mediamarkt.de/de/search.html?query=gaming%20pc%20rtx%205070"),
     ("Saturn", "https://www.saturn.de/de/search.html?query=gaming%20pc%20rtx%205070"),
-    ("Cyberport", "https://www.cyberport.de/gaming/gaming-pcs.html?sortBy=PRD-2B1T_de_price_asc&refinementList%5Bfacets.RAM-Standard.values%5D%5B0%5D=DDR5&refinementList%5Bfacets.Prozessorhersteller.values%5D%5B0%5D=AMD&refinementList%5Bfacets.Grafikchip.values%5D%5B0%5D=GeForce%20RTX%205070&refinementList%5Bfacets.Grafikchip.values%5D%5B1%5D=GeForce%20RTX%205070%20Ti&refinementList%5Bfacets.Grafikchip.values%5D%5B2%5D=Radeon%20RX%209070%20XT&refinementList%5Bfacets.Grafikchip.values%5D%5B3%5D=GeForce%20RTX%205090&refinementList%5Bfacets.Grafikchip.values%5D%5B4%5D=GeForce%20RTX%205080&refinementList%5Bfacets.Grafikchip.values%5D%5B5%5D=Radeon%20RX%209070"),
+    # Cyberport voruebergehend deaktiviert: Cloudflare blockiert automatisierten Browserzugriff.
     # notebooksbilliger vorlaeufig deaktiviert: beide getesteten URLs zeigten Fehlerseiten.
     # Erst nach einem vom Nutzer manuell im normalen Chrome geprueften Produktlisten-Link aktivieren.
 ]
