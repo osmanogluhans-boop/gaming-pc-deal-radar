@@ -29,8 +29,6 @@ Aktive öffentliche Suchquellen: **Alternate, Amazon.de, CSL, MIFCOM, Dubaro, Me
 Cloud-Suche speichert Ergebnisdaten in `state.json`, ohne sie als bestätigte Finanzierung zu behandeln. Marktpreisvergleiche mit konkret lieferbaren Einzelkomponenten, über 2.000 € liegende Ausnahmedeals und Händler-spezifische Finanzierungsnachweise müssen noch implementiert werden.
 
 
-**Caseking:** Der vom Nutzer vorgegebene Link zur ersten Seite `/pc-systeme` mit RTX 5070/5070 Ti/5080/5090 oder RX 9070 XT, DDR5 und `Price Ascending` ist fest eingebaut. Die Cloud prüft die Liste höchstens alle 15 Minuten und bis zu drei neue/geänderte Produktseiten pro Durchlauf; nach HTTP 403/429 pausiert sie sechs Stunden. Mindestgröße 32 GB RAM und echte 0%-Finanzierung über mindestens 24 Monate sind **nicht** durch die URL gefiltert und müssen auf der Produktseite bestätigt werden. Die Erkennung der Caseking-Produktkarten und die Cloud-Erreichbarkeit sind noch nicht live bestätigt.
-
 ## Telegram
 
 Der separate Test-Workflow `.github/workflows/telegram-test.yml` wurde erfolgreich verwendet. Die GitHub-Secrets `TELEGRAM_BOT_TOKEN` und `TELEGRAM_CHAT_ID` sind nur dem GitHub-Workflow zugänglich, **nicht automatisch dem Laptop**. Die lokale Datei `local-data/telegram.json` wird nicht benötigt und sollte nicht erstellt werden, solange es keine geprüfte lokale Benachrichtigung gibt.
