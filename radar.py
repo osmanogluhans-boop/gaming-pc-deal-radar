@@ -122,7 +122,7 @@ def check_offer(url, vendor):
     metadata=find_product(soup)
     name=metadata.get("name") or (soup.title.get_text(" ",strip=True) if soup.title else "")
     full=(name+" "+metadata.get("description","")+" "+raw[:50000])
-    if vendor == "notebooksbilliger" and re.search(r"\\b(?:notebook|laptop|mobile)\\b", name, re.I): return None
+    if vendor == "notebooksbilliger" and re.search(r"\b(?:notebook|laptop|mobile)\b", name, re.I): return None
     # Exact hardware must appear and must be corroborated by product details.
     gpu=GPU.search(full)
     ram=RAM.search(full)
@@ -244,7 +244,7 @@ def nbb_listing_products(soup):
         parsed = urlparse(target)
         if parsed.netloc not in ("www.notebooksbilliger.de", "notebooksbilliger.de"):
             continue
-        if not (re.search(r"/(?:product|produkte|pc|gaming|\\d{6,})", parsed.path, re.I)):
+        if not (re.search(r"/(?:product|produkte|pc|gaming|\d{6,})", parsed.path, re.I)):
             continue
         ancestor = a.find_parent(["article", "li"]) or a.parent
         label = " ".join((a.get_text(" ", strip=True), ancestor.get_text(" ", strip=True)[:350] if ancestor else ""))
