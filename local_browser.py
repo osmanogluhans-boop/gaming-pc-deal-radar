@@ -14,13 +14,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-import requests
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "local-data"
 STATE_PATH = DATA / "candidates.json"
-TELEGRAM_CONFIG = DATA / "telegram.json"
 PROFILE = DATA / "browser-profile"
 INTERVAL_SEC = 300
 SOURCES = [
@@ -222,22 +220,6 @@ def verify_product(page, url, retailer):
     # Even matching 0% text can be global promotional copy and may not apply to
     # this product, marketplace seller, or personal account. Do not claim verified.
     return result
-
-
-def send_telegram(text):
-    """Only reserved for eventually verified offers; not used for unverified ones."""
-    try:
-        config = json.loads(TELEGRAM_CONFIG.read_text(encoding="utf-8"))
-        token, chat_id = config["token"], config["chat_id"]
-        response = requests.post(
-            "https://api.telegram.org/bot" + token + "/sendMessage",
-            json={"chat_id": str(chat_id), "text": text, "disable_web_page_preview": True},
-            timeout=10)
-        response.raise_for_status()
-        return response.json().get("ok", False)
-    except (OSError, KeyError, ValueError, requests.RequestException) as exc:
-        logging.warning("Telegram nicht konfiguriert oder fehlgeschlagen: %s", type(exc).__name__)
-        return False
 
 
 def main():
