@@ -216,14 +216,16 @@ def main():
 
     with sync_playwright() as driver:
         try:
+            # Explicitly keep Chromium's OS sandbox enabled.
+            # Do NOT silently fall back to --no-sandbox on launch errors.
             context = driver.chromium.launch_persistent_context(
                 str(PROFILE), channel="chrome", headless=False,
-                locale="de-DE", viewport={"width": 1280, "height": 850})
-        except Exception as exc:
-            logging.warning("Chrome start failure: %s. Trying Chromium.", str(exc)[:150])
-            context = driver.chromium.launch_persistent_context(
-                str(PROFILE), headless=False, locale="de-DE",
+                chromium_sandbox=True, locale="de-DE",
                 viewport={"width": 1280, "height": 850})
+        except Exception as exc:
+            logging.error("Sicherer Chrome-Start fehlgeschlagen: %s", str(exc)[:400])
+            logging.error("Radar gestoppt. Sicherheits-Sandbox NICHT deaktivieren.")
+            return
         page = context.pages[0] if context.pages else context.new_page()
         try:
             while True:
