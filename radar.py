@@ -216,12 +216,14 @@ def scan_cyberport(state, candidates):
         return
     previous = watch.get("cards", {})
     changed = [url for url, fingerprint in cards.items() if previous.get(url) != fingerprint]
+    pending = list(dict.fromkeys([u for u in watch.get("pending", []) if u in cards] + changed))
     watch["cards"] = cards
     watch["status"] = "ok"
     watch["visible_products"] = len(cards)
     watch["changed_products"] = len(changed)
-    LOG.info("Cyberport: %d visible, %d changed; max 3 PDP checks", len(cards), len(changed))
-    for url in changed[:3]:
+    watch["pending"] = pending[3:]
+    LOG.info("Cyberport: %d visible, %d changed, %d queued; max 3 PDP checks", len(cards), len(changed), len(pending))
+    for url in pending[:3]:
         data = check_offer(url, "Cyberport")
         if data:
             key = hashlib.sha256(url.encode()).hexdigest()[:20]
