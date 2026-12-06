@@ -1,27 +1,45 @@
-# Gaming-PC Deal Radar
+# Gaming-PC-Schnäppchen-Radar – zwei getrennte Programme
 
-Kostenloses, vorsichtiges Recherche-/Monitoring-Grundgerüst für Fertig-Gaming-PCs.
+**Stand:** Technik-Grundgerüst eingerichtet. Nicht mit einem fertig verifizierten Kaufalarm verwechseln.
 
-## Stand
-- Ein geplanter GitHub-Actions-Workflow läuft laut Zeitplan alle fünf Minuten **best effort** (GitHub darf geplante Läufe verzögern oder auslassen).
-- Das Python-Programm versucht öffentliche Händler-Suchseiten zu lesen, erkennt mögliche PCs mit RTX 5070 / 5070 Ti / 5080 / 5090 oder RX 9070 / 9070 XT, 32+ GB DDR5 und geeigneter CPU, und hält Kandidaten in `state.json` fest.
-- Es sendet **derzeit absichtlich keine Kauf-Benachrichtigungen**. Die produktbezogene Verfügbarkeit, der vollständige Preis, die Bonitäts-/Kontoabhängigkeit sowie echte 0%-Finanzierung über mindestens 24 Monate können aus allgemeinen Shop-Bannern und Suchergebnisseiten nicht ausreichend sicher bestätigt werden. Technisch wird `verified_financing: false` gesetzt. Es wäre irreführend, ungeprüfte Angebote als bestätigte Deals zu verschicken.
-- Händler können automatisierte Zugriffe blockieren oder Inhalte erst per JavaScript anzeigen. Diese Version umgeht keine Zugangssperren, CAPTCHAs oder Logins.
-- Preisvergleiche mit real lieferbaren Komponenten und eine zusätzliche Prüfung besonderer Angebote bis 2100 € sind noch nicht implementiert.
-- Keine Käufe, Kreditabschlüsse oder Zugriff auf Amazon-/Kundenkonten.
+## Programm 1 – Windows 10, MediaMarkt und Saturn
 
-## Telegram sicher einrichten
-1. [Repository Actions Secrets](https://github.com/osmanogluhans-boop/gaming-pc-deal-radar/settings/secrets/actions) öffnen.
-2. Unter **New repository secret** den Namen `TELEGRAM_BOT_TOKEN` erstellen. Als **Value** ausschließlich den erneuerten Token einfügen. Niemals im Code, README, Chat oder Issue speichern.
-3. Dem Bot `/start` senden. Die eigene Telegram-`chat_id` über eine sichere Methode ermitteln und als zweites Secret `TELEGRAM_CHAT_ID` speichern. Eine Telefonnummer ist nicht nötig.
-4. Über [Actions](https://github.com/osmanogluhans-boop/gaming-pc-deal-radar/actions) prüfen, ob der Workflow aktiv ist, und ggf. manuell ausführen. Die Secrets allein lösen bewusst keine Testnachricht aus.
+Startdatei: `windows-starten.bat`. Sie öffnet das lokale `local_browser.py` mit Playwright und überwacht **ausschließlich MediaMarkt und Saturn**.
 
-## Kosten / Grenzen
-Öffentliche Repositories können GitHub-hosted Standard-Runner nach den geltenden GitHub-Freikontingenten kostenlos einsetzen. Preisgrenzen, Drosselung und Nutzungsbedingungen sind zu beachten. Fünf-Minuten-Abfragen sind nicht garantiert; Fehler und Zugriffsblockaden werden protokolliert. Keine laufenden kostenpflichtigen TinyFish-Monitore.
+Ablauf:
+1. `DDR5` suchen.
+2. **Nur** den sichtbaren Filter `0% Finanzierung` auswählen.
+3. **Preis aufsteigend** wählen, soweit das Shop-Menü die Option bereitstellt.
+4. Prüfen, ob der Filter nach der Sortierung noch aktiv ist.
+5. Sichtbare passende Gaming-PCs über ihre Produktseiten auf RTX-5070-Klasse oder besser, mindestens 32 GB DDR5, geeignete CPU und Produktpreis bis 2.000 € prüfen; Ergebnisse lokal in `local-data/candidates.json` speichern.
+6. Etwa alle fünf Minuten wiederholen, solange Laptop und Browser laufen.
 
-## Nächste Ausbaustufe
-Ein auf Händler-/Produktseite bezogener Nachweis für Laufzeit, 0% effektiven Jahreszins und Gesamtpreis muss vor einer automatischen Benachrichtigung strukturiert validiert werden. Dazu sind pro Händler verlässliche Quellen und Tests nötig. Für personalisierte Amazon-Ratenangebote ist eine automatische Bestätigung ohne Kontozugriff nicht möglich.
+**Wichtig:** Die Filter-/Sortieraktion ist noch nicht auf diesem Laptop zuverlässig getestet. Die Preis- und Produkterkennung kann lückenhaft sein. Das Skript **verschickt noch keine echten Telegram-Deal-Nachrichten**, da die konkrete 0%-Finanzierung über mindestens 24 Monate, Verkäufer, Gesamtbetrag und Verfügbarkeit nicht automatisch ausreichend bestätigt werden.
 
-## Lokaler Windows-10-Browsermonitor
+[Schritt-für-Schritt-Anleitung Windows 10](WINDOWS-ANLEITUNG.md)
 
-Für die vier besonders wichtigen Händler steht jetzt eine kostenlose Windows-Variante bereit: **[Windows-Installationsanleitung](WINDOWS-ANLEITUNG.md)**. GitHub **Code → Download ZIP**, entpacken, `windows-einrichten.bat` und danach `windows-starten.bat` ausführen. Läuft nur bei eingeschaltetem und wachem Laptop. Die lokale Variante sammelt zunächst Kandidaten und **sendet keine unbestätigten Telegram-Schnäppchenmeldungen**.
+## Programm 2 – GitHub-Cloud, übrige Händler
+
+Der aktive Workflow `.github/workflows/radar.yml` startet `radar.py` gemäß einem **ungefähren** Fünf-Minuten-Zeitplan. GitHub garantiert nicht, dass die Ausführung pünktlich stattfindet.
+
+Aktive öffentliche Suchquellen: **Alternate, Amazon.de, CSL, MIFCOM, Dubaro, Memory PC**. Die Ergebnisse sind nur Kandidaten; direkte Shopseiten können ebenfalls unzugänglich sein.
+
+**Nicht aktiviert:** Cyberport (Cloudflare-Sperre) und notebooksbilliger (ungültige Suchseiten). Auch indirekte Datenquellen für diese beiden Händler sind **noch nicht eingerichtet**. MediaMarkt und Saturn fehlen absichtlich in diesem Cloud-Skript, da deren direkte Anfragen vorher mit 403 verweigert wurden; sie liegen im Windows-Programm.
+
+Cloud-Suche speichert Ergebnisdaten in `state.json`, ohne sie als bestätigte Finanzierung zu behandeln. Marktpreisvergleiche mit konkret lieferbaren Einzelkomponenten, über 2.000 € liegende Ausnahmedeals und Händler-spezifische Finanzierungsnachweise müssen noch implementiert werden.
+
+## Telegram
+
+Der separate Test-Workflow `.github/workflows/telegram-test.yml` wurde erfolgreich verwendet. Die GitHub-Secrets `TELEGRAM_BOT_TOKEN` und `TELEGRAM_CHAT_ID` sind nur dem GitHub-Workflow zugänglich, **nicht automatisch dem Laptop**. Die lokale Datei `local-data/telegram.json` wird nicht benötigt und sollte nicht erstellt werden, solange es keine geprüfte lokale Benachrichtigung gibt.
+
+**Aktuell kein automatischer Kaufalarm**. Das gilt für beide Scanner und verhindert falsche Meldungen über verzinste Finanzierungen. Vor Freigabe müssen Verkäufer, Lagerstatus, effektiver Jahreszins = 0 %, Laufzeit mindestens 24 Monate, Gesamtbetrag einschließlich Kosten und Preis-Leistungs-Vergleich je Produkt bestätigt werden.
+
+## Aktualisieren ohne Neuinstallation
+
+Bei laufendem Windows-Scanner: schwarzes Fenster aktivieren, `Strg+C`, danach nur die neue `local_browser.py` in den bestehenden Installationsordner kopieren und `windows-starten.bat` erneut ausführen. **Zusätzlich** wurde `requests` als lokale Abhängigkeit ergänzt; daher diesmal einmal `windows-einrichten.bat` ausführen, sofern `requests` im bisherigen virtuellen Environment fehlt. Bei einem vollständig neuen ZIP-Ordner immer zuerst `windows-einrichten.bat`.
+
+## Kosten und Schutz
+
+Zielbudget 0 €. Es werden keine TinyFish-Monitore gestartet. GitHub Actions unterliegt Limits, der Laptop verursacht Stromverbrauch. Browser darf nicht schlafen. Keine Käufe, Kreditvorgänge, privaten Account-Logins oder Anti-Bot-Umgehung. Das sichtbare Chrome kann durch die Automatisierung eine `--no-sandbox`-Warnung anzeigen: Nicht dauerhaft unbeaufsichtigt laufen lassen, solange die sichere Browserkonfiguration nicht geklärt ist. Repository ist öffentlich: **niemals Zugangstoken oder lokale Browserprofile hochladen**.
+
+[GitHub Actions ansehen](https://github.com/osmanogluhans-boop/gaming-pc-deal-radar/actions)
