@@ -22,9 +22,9 @@ Ablauf:
 
 Der aktive Workflow `.github/workflows/radar.yml` startet `radar.py` gemäß einem **ungefähren** Fünf-Minuten-Zeitplan. GitHub garantiert nicht, dass die Ausführung pünktlich stattfindet.
 
-Aktive öffentliche Suchquellen: **Alternate, Amazon.de, CSL, MIFCOM, Dubaro, Memory PC**. Die Ergebnisse sind nur Kandidaten; direkte Shopseiten können ebenfalls unzugänglich sein.
+Aktive öffentliche Suchquellen: **Alternate, Amazon.de, CSL, MIFCOM, Dubaro, Memory PC**. **Cyberport** hat zusätzlich einen separaten, vom Nutzer fertig gefilterten Link: höchstens eine Listenabfrage je 15 Minuten, Produktseiten nur bei neuen oder geänderten Trefferkarten (maximal drei je Prüfung), 6 Stunden Pause nach 403/429. Die Ergebnisse sind nur Kandidaten; direkte Shopseiten können ebenfalls unzugänglich sein.
 
-**Nicht aktiviert:** Cyberport (Cloudflare-Sperre) und notebooksbilliger (ungültige Suchseiten). Auch indirekte Datenquellen für diese beiden Händler sind **noch nicht eingerichtet**. MediaMarkt und Saturn fehlen absichtlich in diesem Cloud-Skript, da deren direkte Anfragen vorher mit 403 verweigert wurden; sie liegen im Windows-Programm.
+**Noch nicht zuverlässig erreichbar:** Cyberport war zuvor durch Cloudflare gesperrt; auch der neue sparsame Abfrageweg kann wieder blockiert werden. **Nicht aktiviert:** notebooksbilliger (ungültige Suchseiten). Es ist kein Schutzmechanismus zur Umgehung dieser Sperren eingerichtet. MediaMarkt und Saturn fehlen absichtlich in diesem Cloud-Skript, da deren direkte Anfragen vorher mit 403 verweigert wurden; sie liegen im Windows-Programm.
 
 Cloud-Suche speichert Ergebnisdaten in `state.json`, ohne sie als bestätigte Finanzierung zu behandeln. Marktpreisvergleiche mit konkret lieferbaren Einzelkomponenten, über 2.000 € liegende Ausnahmedeals und Händler-spezifische Finanzierungsnachweise müssen noch implementiert werden.
 
