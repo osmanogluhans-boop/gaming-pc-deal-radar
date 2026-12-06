@@ -23,7 +23,7 @@ PROFILE = DATA / "browser-profile"
 URL_CONFIG = DATA / "shop-urls.json"
 INTERVAL_SEC = 300
 SOURCES = [
-    ("MediaMarkt", "https://www.mediamarkt.de/de/search.html?query=ddr5"),
+    ("MediaMarkt", "https://www.mediamarkt.de/de/search.html?query=ddr5&graphicsCard=NVIDIA%20GeForce%20RTX%205090%20OR%20NVIDIA%20GeForce%20RTX%205070%20TI%20OR%20NVIDIA%20GeForce%20RTX%205080%20OR%20NVIDIA%20GeForce%20RTX%205070&wsvCampaign=5__0%%20Finanzierung&sort=currentprice+asc"),
     ("Saturn", "https://www.saturn.de/de/search.html?query=ddr5"),
     # Cyberport paused after an explicit Cloudflare block.
     # notebooksbilliger paused after repeated page-not-found responses.
@@ -318,10 +318,10 @@ def main():
         saved_urls = json.loads(URL_CONFIG.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         saved_urls = {}
-    if not saved_urls:
-        logging.warning("Noch keine gefilterten Shop-Adressen gespeichert.")
-        logging.warning("Bitte zuerst filter-einmal-einrichten.bat ausfuehren.")
-        return
+    # Der vom Nutzer selbst erstellte MediaMarkt-Link ist fest konfiguriert.
+    # Saturn wird spaeter durch einen eigenen fertigen Link ergaenzt.
+    saved_urls["MediaMarkt"] = SOURCES[0][1]
+
 
     with sync_playwright() as driver:
         try:
