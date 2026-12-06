@@ -122,6 +122,7 @@ def check_offer(url, vendor):
     metadata=find_product(soup)
     name=metadata.get("name") or (soup.title.get_text(" ",strip=True) if soup.title else "")
     full=(name+" "+metadata.get("description","")+" "+raw[:50000])
+    if vendor == "notebooksbilliger" and re.search(r"\\b(?:notebook|laptop|mobile)\\b", name, re.I): return None
     # Exact hardware must appear and must be corroborated by product details.
     gpu=GPU.search(full)
     ram=RAM.search(full)
