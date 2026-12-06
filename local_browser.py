@@ -45,82 +45,98 @@ def blocked(page):
         return False
 
 
-def finance_filter_confirmed(page):
-    """Check selected state, not just presence of marketing text."""
+def dismiss_cookie_dialog(page):
+    """Use the site's optional decline button without accepting marketing cookies."""
     try:
-        # Preferred: native/ARIA checkbox control has a checked state.
-        boxes = page.get_by_role("checkbox", name=re.compile(r"0\s*%\s*Finanzierung", re.I))
-        for i in range(min(boxes.count(), 12)):
-            c = boxes.nth(i)
-            if c.is_visible() and c.is_checked():
+        # The screenshot shows MediaMarkt's consent modal with 'Alle ablehnen'.
+        decline = page.get_by_role("button", name=re.compile(r"Alle ablehnen|Nur notwendige|Nur erforderliche", re.I))
+        for i in range(min(decline.count(), 8)):
+            btn = decline.nth(i)
+            if btn.is_visible():
+                btn.click(timeout=5500)
+                page.wait_for_timeout(1200)
+                logging.info("Cookie-Dialog geschlossen (nicht erforderliche Cookies abgelehnt)")
                 return True
-        # Some custom facets use buttons with aria-pressed, aria-selected.
-        for role in ("button", "option"):
-            for c in page.get_by_role(role, name=re.compile(r"0\s*%\s*Finanzierung", re.I)).all()[:12]:
-                if c.is_visible() and (c.get_attribute("aria-pressed") == "true" or c.get_attribute("aria-selected") == "true"):
-                    return True
-        # Real selected-filter chips expose a remove action.
-        for sel in ('[aria-label*="Filter entfernen"]', '[aria-label*="remove filter"]'):
-            for chip in page.locator(sel).all()[:30]:
-                if re.search(r"0\s*%\s*Finanzierung", chip.get_attribute("aria-label") or "", re.I):
-                    return True
-        # Shop campaign parameter is relevant only when present *after* applying a
-        # filter; it still does not prove a specific PC's financing eligibility.
-        if re.search(r"(?:wsvCampaign|financing|finanzierung)=", page.url, re.I) and re.search(
-            r"(?:0(?:%25|%)|0[%+]Finanzierung)", page.url, re.I):
-            return True
     except Exception as exc:
-        logging.warning("Finanzfilter-Status nicht lesbar: %s", str(exc)[:150])
+        logging.warning("Cookie-Dialog nicht geschlossen: %s", str(exc)[:150])
+    return False
+
+
+def result_count(page):
+    try:
+        text = page.locator("body").inner_text(timeout=3000)[:12000]
+        m = re.search(r"(\d[\d.]*)\s+Suchergebnisse", text, re.I)
+        return int(m.group(1).replace(".", "")) if m else None
+    except Exception:
+        return None
+
+
+def finance_filter_confirmed(page):
+    """Confirm real checkbox state, applied filter URL, or clear result-count change."""
+    try:
+        pattern = re.compile(r"0\s*%\s*Finanzierung", re.I)
+        # Native checkbox, including visually customised checkboxes.
+        inputs = page.locator('input[type="checkbox"]')
+        for i in range(min(inputs.count(), 80)):
+            el = inputs.nth(i)
+            info = el.evaluate("""e => ({
+               label: (e.closest('label')?.innerText || e.getAttribute('aria-label') ||
+                       (e.id ? document.querySelector('label[for="'+e.id+'"]')?.innerText : '') || ''),
+               checked:e.checked
+            })""")
+            if pattern.search(info.get("label") or "") and info.get("checked"):
+                return True
+        aria = page.get_by_role("checkbox", name=pattern)
+        for i in range(min(aria.count(), 15)):
+            if aria.nth(i).is_checked():
+                return True
+        # The known MediaMarkt/Saturn 0%-campaign query may appear after filter selection.
+        if re.search(r"wsvCampaign=", page.url, re.I) and re.search(
+            r"0(?:%25|%|%2525).{0,6}finanzierung", page.url, re.I):
+            return True
+        # Applied facets can use checked icon/button without input.
+        selected = page.locator('[aria-checked="true"],[aria-pressed="true"],[data-state="checked"]')
+        for i in range(min(selected.count(), 40)):
+            el = selected.nth(i)
+            if pattern.search(el.inner_text(timeout=1000)[:120]):
+                return True
+    except Exception as exc:
+        logging.warning("Filterzustand nicht eindeutig lesbar: %s", str(exc)[:170])
     return False
 
 
 def enable_zero_percent(page):
-    """Click ONE visible 0%-Finanzierung sidebar facet, including custom controls."""
-    pattern = re.compile(r"^\s*0\s*%\s*Finanzierung(?:\s*\(\d+\))?\s*$", re.I)
+    """Click only the single 0%-Finanzierung filter seen on the screenshots."""
+    dismiss_cookie_dialog(page)
     if finance_filter_confirmed(page):
         return True
+    pattern = re.compile(r"^\s*0\s*%\s*Finanzierung(?:\s*\(\d+\))?\s*$", re.I)
+    before = result_count(page)
+    old_url = page.url
 
+    # Click the visible label (including a custom checkbox) once, never a banner.
     try:
-        # Native checkboxes, including those with a hidden input inside a label.
-        labels = page.locator("label").filter(has_text=pattern)
-        for i in range(min(labels.count(), 15)):
-            candidate = labels.nth(i)
-            if candidate.is_visible():
-                candidate.click(timeout=4500)
-                page.wait_for_timeout(1800)
-                if finance_filter_confirmed(page):
-                    return True
-        boxes = page.get_by_role("checkbox", name=re.compile(r"0\s*%\s*Finanzierung", re.I))
-        for i in range(min(boxes.count(), 15)):
-            c = boxes.nth(i)
-            if c.is_visible():
-                c.check(timeout=4500)
-                page.wait_for_timeout(1800)
-                if finance_filter_confirmed(page):
-                    return True
-
-        # Many shop sidebar facets are custom buttons/links rather than checkboxes.
-        # Limit clicks to filter-sidebars, never banners or checkout links.
-        scopes = page.locator("aside, [role='complementary'], [data-testid*='filter'], [class*='filter'], [class*='Filter']")
-        for i in range(min(scopes.count(), 40)):
-            scope = scopes.nth(i)
-            if not scope.is_visible():
+        labels = page.get_by_text(pattern)
+        for i in range(min(labels.count(), 20)):
+            label = labels.nth(i)
+            if not label.is_visible():
                 continue
-            texts = scope.get_by_text(pattern)
-            for j in range(min(texts.count(), 8)):
-                target = texts.nth(j)
-                if not target.is_visible():
-                    continue
-                target.click(timeout=4000)
-                page.wait_for_timeout(1800)
-                if finance_filter_confirmed(page):
-                    return True
-                # Avoid repeated blind clicks if URL/filter state can't be confirmed.
-                logging.warning("0%%-Filter angeklickt, Aktivierung aber nicht nachweisbar")
-                return False
+            # There is only one matching facet visible in the screenshot's left sidebar.
+            label.scroll_into_view_if_needed(timeout=3500)
+            label.click(timeout=5000)
+            page.wait_for_timeout(2000)
+            if finance_filter_confirmed(page):
+                return True
+            after = result_count(page)
+            if before is not None and after is not None and before >= 100 and after < before / 3:
+                logging.info("0%%-Filter anhand Ergebniszahl plausibilisiert: %s -> %s", before, after)
+                return True
+            logging.warning("Filter geklickt, Status nicht bestätigt. URL geändert: %s", page.url != old_url)
+            return False
     except Exception as exc:
-        logging.warning("0%%-Filter-Interaktion fehlgeschlagen: %s", str(exc)[:200])
+        logging.warning("0%%-Filter-Klick fehlgeschlagen: %s", str(exc)[:180])
     return False
+
 
 
 def save_filter_diagnostic(page, retailer):
