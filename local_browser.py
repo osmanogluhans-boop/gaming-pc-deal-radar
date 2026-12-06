@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "local-data"
 STATE_PATH = DATA / "candidates.json"
 PROFILE = DATA / "browser-profile"
+URL_CONFIG = DATA / "shop-urls.json"
 INTERVAL_SEC = 300
 SOURCES = [
     ("MediaMarkt", "https://www.mediamarkt.de/de/search.html?query=ddr5"),
@@ -313,6 +314,15 @@ def main():
     state.setdefault("checks", {})
     state.setdefault("notified", {})
 
+    try:
+        saved_urls = json.loads(URL_CONFIG.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        saved_urls = {}
+    if not saved_urls:
+        logging.warning("Noch keine gefilterten Shop-Adressen gespeichert.")
+        logging.warning("Bitte zuerst filter-einmal-einrichten.bat ausfuehren.")
+        return
+
     with sync_playwright() as driver:
         try:
             context = driver.chromium.launch_persistent_context(
@@ -328,35 +338,33 @@ def main():
             while True:
                 started = time.monotonic()
                 for retailer, search_url in SOURCES:
+                    configured_url = saved_urls.get(retailer)
+                    if not configured_url:
+                        logging.info("%s: uebersprungen, noch keine bestaetigte Filteradresse", retailer)
+                        continue
                     status = "unknown"
                     count = 0
                     try:
-                        response = page.goto(search_url, wait_until="domcontentloaded", timeout=25000)
+                        response = page.goto(configured_url, wait_until="domcontentloaded", timeout=25000)
                         page.wait_for_timeout(1500)
                         if (response and response.status in (403, 429, 404)) or blocked(page):
                             status = "blocked_or_missing"
                             logging.warning("%s: page blocked or missing", retailer)
                             continue
                         status = str(response.status) if response else "no-response"
-                        filter_selected = enable_zero_percent(page)
-                        if not filter_selected:
-                            logging.warning("%s: 0%% filter not confirmed; skipping results", retailer)
+                        # Use the exact manually prepared and saved search URL.
+                        # Do not try to click custom shop filters on every scan.
+                        from filter_einmal_einrichten import valid as saved_filter_valid
+                        confirmed, reason = saved_filter_valid(page.url, retailer)
+                        if not confirmed:
+                            logging.warning("%s: Gefilterte Suchadresse nicht mehr gueltig: %s", retailer, reason)
                             save_filter_diagnostic(page, retailer)
                             continue
                         if blocked(page):
                             status = "blocked"
                             continue
-                        sorted_ok = sort_price_ascending(page)
-                        if not sorted_ok:
-                            logging.warning("%s: Preis aufsteigend nicht bestätigt", retailer)
-                        # Sorting may cause filters to reset. Do not scan without 0%.
-                        filter_still_selected = enable_zero_percent(page)
-                        if not filter_still_selected:
-                            logging.warning("%s: 0%% Filter nach Sortierung nicht bestätigt; überspringe Ergebnisse", retailer)
-                            save_filter_diagnostic(page, retailer)
-                            continue
                         page.wait_for_timeout(1300)
-                        domain = urlsplit(search_url).netloc.lower()
+                        domain = urlsplit(configured_url).netloc.lower()
                         items = listing_links(page, domain)
                         logging.info("%s: %d possible PC links after 0%% filter", retailer, len(items))
                         for product_url, listing in items[:15]:
