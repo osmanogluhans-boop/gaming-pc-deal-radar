@@ -1,0 +1,7 @@
+.venv/
+local-data/
+*.log
+__pycache__/
+.env
+*.env
+!requirements-local.txt
