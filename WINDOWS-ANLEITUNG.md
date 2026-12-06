@@ -28,7 +28,7 @@
 - Das Shop-Häkchen bei `0% Finanzierung` ist **noch kein Nachweis** für eine gültige Finanzierung mit 0 % effektivem Jahreszins, mindestens 24 Monaten und ohne Zusatzgebühren beim einzelnen Artikel.
 - Es gibt **noch keinen automatischen Telegram-Schnäppchenalarm**. Der Bot wurde zwar getestet, aber die Prüfung echter Finanzierungskonditionen ist noch nicht zuverlässig.
 - Die Cloud-Überwachung mit Cyberport und notebooksbilliger braucht keine Windows-Installation, doch Cyberport war zuletzt blockiert und notebooksbilliger lieferte HTTP 404.
-- Wenn Chrome eine `--no-sandbox`-Warnung anzeigt, diese Browserautomatisierung **vorerst nicht dauerhaft unbeaufsichtigt** ausführen. Laptop und Browser dürfen für den lokalen Scanner nicht schlafen.
+- Der neue Browserstart fordert mit `chromium_sandbox=True` ausdrücklich die Chrome-Sandbox an. **Falls Chrome nicht sicher startet, stoppt das Radar**, statt auf einen ungeschützten Browser auszuweichen. Prüfe, ob die bisherige `--no-sandbox`-Warnung verschwunden ist. Bei Startfehler bitte eine Fehlermeldung/Screenshot teilen; Sandbox nicht deaktivieren. Laptop und Browser dürfen für den lokalen Scanner nicht schlafen.
 - Keine Shop-Logins, Käufe oder Kreditanträge durch den Scanner.
 
 [GitHub Actions – Cloudstatus](https://github.com/osmanogluhans-boop/gaming-pc-deal-radar/actions)
