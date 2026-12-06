@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Simple local monitor: DDR5 -> one 0% checkbox -> inspect PC product pages.
+"""Local monitor using user-configured MediaMarkt and Saturn search links.
 
 Designed for public shop pages. No anti-bot circumvention, login, credit or
 purchase action. Does not alert without product-level financing evidence.
@@ -7,12 +7,13 @@ purchase action. Does not alert without product-level financing evidence.
 from __future__ import annotations
 
 import json
+import hashlib
 import logging
 import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urljoin, urlsplit, parse_qs, unquote_plus
+from urllib.parse import urlsplit, parse_qs, unquote_plus
 
 from playwright.sync_api import sync_playwright
 
@@ -20,13 +21,10 @@ ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "local-data"
 STATE_PATH = DATA / "candidates.json"
 PROFILE = DATA / "browser-profile"
-URL_CONFIG = DATA / "shop-urls.json"
 INTERVAL_SEC = 300
 SOURCES = [
     ("MediaMarkt", "https://www.mediamarkt.de/de/search.html?query=ddr5&graphicsCard=NVIDIA%20GeForce%20RTX%205090%20OR%20NVIDIA%20GeForce%20RTX%205070%20TI%20OR%20NVIDIA%20GeForce%20RTX%205080%20OR%20NVIDIA%20GeForce%20RTX%205070&wsvCampaign=5__0%%20Finanzierung&sort=currentprice+asc"),
     ("Saturn", "https://www.saturn.de/de/search.html?query=ddr5&graphicsCard=NVIDIA%20GeForce%20RTX%205080%20OR%20NVIDIA%20GeForce%20RTX%205070%20TI%20OR%20NVIDIA%20GeForce%20RTX%205070%20OR%20NVIDIA%20GeForce%20RTX%205090&wsvCampaign=5__0%%20Finanzierung&sort=currentprice+asc"),
-    # Cyberport paused after an explicit Cloudflare block.
-    # notebooksbilliger paused after repeated page-not-found responses.
 ]
 GPU = re.compile(r"\b(?:RTX\s*5070(?:\s*Ti)?|RTX\s*5080|RTX\s*5090|RX\s*9070(?:\s*XT)?)\b", re.I)
 RAM = re.compile(r"(?:\b(?:32|48|64|96|128)\s*GB\b.{0,45}\bDDR\s*5\b|\bDDR\s*5\b.{0,45}\b(?:32|48|64|96|128)\s*GB\b)", re.I | re.S)
@@ -83,136 +81,16 @@ def dismiss_cookie_dialog(page):
     return False
 
 
-def result_count(page):
-    try:
-        text = page.locator("body").inner_text(timeout=3000)[:12000]
-        m = re.search(r"(\d[\d.]*)\s+Suchergebnisse", text, re.I)
-        return int(m.group(1).replace(".", "")) if m else None
-    except Exception:
-        return None
-
-
-def finance_filter_confirmed(page):
-    """Confirm real checkbox state, applied filter URL, or clear result-count change."""
-    try:
-        pattern = re.compile(r"0\s*%\s*Finanzierung", re.I)
-        # Native checkbox, including visually customised checkboxes.
-        inputs = page.locator('input[type="checkbox"]')
-        for i in range(min(inputs.count(), 80)):
-            el = inputs.nth(i)
-            info = el.evaluate("""e => ({
-               label: (e.closest('label')?.innerText || e.getAttribute('aria-label') ||
-                       (e.id ? document.querySelector('label[for="'+e.id+'"]')?.innerText : '') || ''),
-               checked:e.checked
-            })""")
-            if pattern.search(info.get("label") or "") and info.get("checked"):
-                return True
-        aria = page.get_by_role("checkbox", name=pattern)
-        for i in range(min(aria.count(), 15)):
-            if aria.nth(i).is_checked():
-                return True
-        # The known MediaMarkt/Saturn 0%-campaign query may appear after filter selection.
-        if re.search(r"wsvCampaign=", page.url, re.I) and re.search(
-            r"0(?:%25|%|%2525).{0,6}finanzierung", page.url, re.I):
-            return True
-        # Applied facets can use checked icon/button without input.
-        selected = page.locator('[aria-checked="true"],[aria-pressed="true"],[data-state="checked"]')
-        for i in range(min(selected.count(), 40)):
-            el = selected.nth(i)
-            if pattern.search(el.inner_text(timeout=1000)[:120]):
-                return True
-    except Exception as exc:
-        logging.warning("Filterzustand nicht eindeutig lesbar: %s", str(exc)[:170])
-    return False
-
-
-def enable_zero_percent(page):
-    """Click only the single 0%-Finanzierung filter seen on the screenshots."""
-    dismiss_cookie_dialog(page)
-    if finance_filter_confirmed(page):
-        return True
-    pattern = re.compile(r"^\s*0\s*%\s*Finanzierung(?:\s*\(\d+\))?\s*$", re.I)
-    before = result_count(page)
-    old_url = page.url
-
-    # Click the visible label (including a custom checkbox) once, never a banner.
-    try:
-        labels = page.get_by_text(pattern)
-        for i in range(min(labels.count(), 20)):
-            label = labels.nth(i)
-            if not label.is_visible():
-                continue
-            # There is only one matching facet visible in the screenshot's left sidebar.
-            label.scroll_into_view_if_needed(timeout=3500)
-            label.click(timeout=5000)
-            page.wait_for_timeout(2000)
-            if finance_filter_confirmed(page):
-                return True
-            after = result_count(page)
-            if before is not None and after is not None and before >= 100 and after < before / 3:
-                logging.info("0%%-Filter anhand Ergebniszahl plausibilisiert: %s -> %s", before, after)
-                return True
-            logging.warning("Filter geklickt, Status nicht bestätigt. URL geändert: %s", page.url != old_url)
-            return False
-    except Exception as exc:
-        logging.warning("0%%-Filter-Klick fehlgeschlagen: %s", str(exc)[:180])
-    return False
-
-
-
 def save_filter_diagnostic(page, retailer):
-    """A screenshot for troubleshooting when UI differs; stored only on laptop."""
+    """Screenshot of a search page if the shop stopped honoring its saved filters."""
     try:
         slug = re.sub(r"[^a-z0-9]+", "-", retailer.lower())
         filename = DATA / ("filter-debug-" + slug + ".png")
         page.screenshot(path=str(filename), full_page=False)
-        logging.warning("%s: Filter nicht bestaetigt. Screenshot lokal: %s", retailer, filename)
+        logging.warning("%s: Screenshot unter %s", retailer, filename)
     except Exception as exc:
-        logging.warning("%s: Filter-Screenshot fehlgeschlagen: %s", retailer, str(exc)[:130])
+        logging.warning("%s: Screenshot fehlgeschlagen: %s", retailer, str(exc)[:130])
 
-
-def sort_price_ascending(page):
-    """Select shop UI's cheapest-first option after the 0% checkbox.
-    Only count success if the UI or URL reflects the chosen sort.
-    """
-    target = re.compile(r"preis\s*:\s*aufsteigend|preis\s*aufsteigend|preis\s*\(aufsteigend\)", re.I)
-    try:
-        # Some shop versions use a native select with price options.
-        selects = page.locator("select")
-        for idx in range(min(selects.count(), 12)):
-            sel = selects.nth(idx)
-            if not sel.is_visible():
-                continue
-            opts = sel.locator("option").all_text_contents()
-            for text in opts:
-                if target.search(text):
-                    sel.select_option(label=text.strip(), timeout=5000)
-                    page.wait_for_timeout(1600)
-                    return True
-        # Other versions expose a custom sorting dropdown.
-        for pattern in (r"^sortieren", r"beste\s*ergebnisse|beste\s*angebote|relevanz"):
-            triggers = page.get_by_role("button", name=re.compile(pattern, re.I))
-            for idx in range(min(triggers.count(), 8)):
-                control = triggers.nth(idx)
-                if control.is_visible():
-                    control.click(timeout=3000)
-                    page.wait_for_timeout(500)
-                    for role in ("option", "menuitem", "button"):
-                        options = page.get_by_role(role, name=target)
-                        for j in range(min(options.count(), 8)):
-                            opt = options.nth(j)
-                            if opt.is_visible():
-                                opt.click(timeout=3000)
-                                page.wait_for_timeout(1600)
-                                return True
-                    break
-        # If sorting is already set from a saved session, leave it unchanged.
-        if target.search(page.locator("body").inner_text(timeout=3000)[:1200]) and (
-            "sort=currentprice" in page.url or "price_asc" in page.url):
-            return True
-    except Exception as exc:
-        logging.warning("Preissortierung nicht sicher eingestellt: %s", str(exc)[:180])
-    return False
 
 def listing_links(page, domain):
     """Read the displayed PC cards; hardware validation happens on product pages."""
@@ -333,15 +211,7 @@ def main():
     state.setdefault("candidates", {})
     state.setdefault("checks", {})
     state.setdefault("notified", {})
-
-    try:
-        saved_urls = json.loads(URL_CONFIG.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        saved_urls = {}
-    # Der vom Nutzer selbst erstellte MediaMarkt-Link ist fest konfiguriert.
-    # Saturn wird spaeter durch einen eigenen fertigen Link ergaenzt.
-    saved_urls["MediaMarkt"] = SOURCES[0][1]
-    saved_urls["Saturn"] = SOURCES[1][1]
+    state.setdefault("listing_history", {})
 
 
     with sync_playwright() as driver:
@@ -358,11 +228,7 @@ def main():
         try:
             while True:
                 started = time.monotonic()
-                for retailer, search_url in SOURCES:
-                    configured_url = saved_urls.get(retailer)
-                    if not configured_url:
-                        logging.info("%s: uebersprungen, noch keine bestaetigte Filteradresse", retailer)
-                        continue
+                for retailer, configured_url in SOURCES:
                     status = "unknown"
                     count = 0
                     try:
@@ -373,7 +239,8 @@ def main():
                             logging.warning("%s: page blocked or missing", retailer)
                             continue
                         status = str(response.status) if response else "no-response"
-                        # Use the exact manually prepared and saved search URL.
+                        dismiss_cookie_dialog(page)
+                        # Use the exact user-configured search URL.
                         # Do not try to click custom shop filters on every scan.
                         confirmed, reason = valid_saved_search(page.url, retailer)
                         if not confirmed:
@@ -386,18 +253,33 @@ def main():
                         page.wait_for_timeout(1300)
                         domain = urlsplit(configured_url).netloc.lower()
                         items = listing_links(page, domain)
-                        logging.info("%s: %d possible PC links after 0%% filter", retailer, len(items))
-                        for product_url, listing in items[:15]:
+                        listing = state["listing_history"].setdefault(retailer, {})
+                        previous_cards = listing.get("cards", {})
+                        current_cards = {
+                            url: hashlib.sha256(description.encode("utf-8")).hexdigest()[:16]
+                            for url, description in items
+                        }
+                        changed = [url for url, fingerprint in current_cards.items()
+                                   if previous_cards.get(url) != fingerprint]
+                        pending = list(dict.fromkeys(
+                            [url for url in listing.get("pending", []) if url in current_cards] + changed))
+                        listing["cards"] = current_cards
+                        listing["pending"] = pending[5:]
+                        listing["checked_at"] = datetime.now(timezone.utc).isoformat()
+                        logging.info("%s: %d PC-Links, %d neu/geaendert, %d auf Warteliste",
+                                     retailer, len(items), len(changed), len(pending))
+                        for product_url in pending[:5]:
                             try:
                                 result = verify_product(page, product_url, retailer)
                                 if result:
                                     state["candidates"][product_url] = result
                                     count += 1
-                                    logging.info("Candidate (not yet verified): %s | EUR %.2f | %s",
+                                    logging.info("Moeglicher PC: %s | EUR %.2f | %s",
                                                  result["gpu"], result["price"], product_url)
-                                # Absolutely no alerts based on financing banners alone.
+                                # No buying/financing alerts before product-level proof.
                             except Exception as exc:
-                                logging.warning("Product check failed %s: %s", product_url, str(exc)[:130])
+                                logging.warning("Produktpruefung fehlgeschlagen %s: %s",
+                                                product_url, str(exc)[:130])
                             time.sleep(1)
                     except Exception as exc:
                         status = "error"
