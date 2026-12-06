@@ -22,11 +22,12 @@ STATE_FILE = DATA_DIR / "candidates.json"
 LOG_FILE = DATA_DIR / "browser-monitor.log"
 PROFILE_DIR = DATA_DIR / "browser-profile"
 INTERVAL_SECONDS = 300
+MAX_LISTING_PAGES = 2  # Gentle page limit, no access restriction bypass
 
 # Open a visible browser; never try to circumvent login, CAPTCHA or 403.
 SOURCES = [
-    ("MediaMarkt", "https://www.mediamarkt.de/de/search.html?query=gaming%20pc%20rtx%205070"),
-    ("Saturn", "https://www.saturn.de/de/search.html?query=gaming%20pc%20rtx%205070"),
+    ("MediaMarkt", "https://www.mediamarkt.de/de/search.html?query=gaming%20pc%20rtx%205070&sort=currentprice+asc"),
+    ("Saturn", "https://www.saturn.de/de/search.html?query=gaming%20pc%20rtx%205070&sort=currentprice+asc"),
     # Cyberport voruebergehend deaktiviert: Cloudflare blockiert automatisierten Browserzugriff.
     # notebooksbilliger vorlaeufig deaktiviert: beide getesteten URLs zeigten Fehlerseiten.
     # Erst nach einem vom Nutzer manuell im normalen Chrome geprueften Produktlisten-Link aktivieren.
@@ -73,6 +74,45 @@ def extract_candidates(page, retailer):
     # Deduplicate candidates by concrete URL.
     return list({p["url"]: p for p in products}.values())[:70]
 
+def next_listing_page(page, starting_url, visited):
+    """Follow a visible pagination link only if it stays on the same search route."""
+    try:
+        candidates = page.locator('a[href][rel="next"], a[href][aria-label*="Weiter"], a[href][aria-label*="weiter"], a[href][aria-label*="Next"], a[href][title*="Weiter"]')
+        for i in range(min(candidates.count(), 12)):
+            anchor = candidates.nth(i)
+            link = anchor.get_attribute("href") or ""
+            target = urljoin(page.url, link)
+            start, check = urlsplit(starting_url), urlsplit(target)
+            if (start.netloc.lower() == check.netloc.lower()
+                    and start.path == check.path
+                    and target not in visited):
+                return target
+    except Exception as exc:
+        logging.warning("Seitennavigation nicht auslesbar: %s", str(exc)[:150])
+    return None
+
+def blocked_page(page):
+    """An anti-bot interstitial may return HTTP 200: do not treat as inventory."""
+    try:
+        title = page.title().lower()
+        body = page.locator("body").inner_text(timeout=3000)[:1200].lower()
+        return any(marker in title or marker in body for marker in (
+            "sorry, you have been blocked", "attention required", 
+            "you are unable to access", "access denied", "zugriff verweigert"
+        ))
+    except Exception:
+        return False
+
+def gently_load_page(page):
+    """Allow lazily loaded listing cards to appear without interacting with sales flows."""
+    try:
+        for fraction in (0.55, 1.0):
+            page.evaluate("(f) => window.scrollTo(0, document.body.scrollHeight * f)", fraction)
+            page.wait_for_timeout(700)
+        page.evaluate("window.scrollTo(0, 0)")
+    except Exception as exc:
+        logging.debug("Scroll skipped: %s", str(exc)[:100])
+
 def save_state(state):
     DATA_DIR.mkdir(exist_ok=True)
     STATE_FILE.write_text(json.dumps(state,indent=2,ensure_ascii=False)+"\n", encoding="utf-8")
@@ -110,19 +150,35 @@ def main():
                     status = "unknown"
                     count = 0
                     try:
-                        response = page.goto(url, wait_until="domcontentloaded",timeout=30000)
-                        page.wait_for_timeout(1800)
-                        status = str(response.status) if response else "no-response"
-                        if response and response.status in (403,429):
-                            logging.warning("%s: Zugriff %s verweigert; keine Umgehung.",retailer,status)
-                        elif status == "404":
-                            logging.warning("%s: Seite nicht gefunden",retailer)
-                        else:
-                            products = extract_candidates(page,retailer)
+                        next_url = url
+                        visited = set()
+                        pages_read = 0
+                        for page_number in range(MAX_LISTING_PAGES):
+                            if next_url in visited:
+                                break
+                            current_url = next_url
+                            visited.add(current_url)
+                            response = page.goto(current_url, wait_until="domcontentloaded", timeout=30000)
+                            page.wait_for_timeout(1800)
+                            status = str(response.status) if response else "no-response"
+                            if (response and response.status in (403, 429)) or blocked_page(page):
+                                status = "blocked"
+                                logging.warning("%s: Zugriff verweigert; keine weiteren Abrufe.", retailer)
+                                break
+                            if response and response.status == 404:
+                                logging.warning("%s: Seite nicht gefunden", retailer)
+                                break
+                            gently_load_page(page)
+                            products = extract_candidates(page, retailer)
                             for product in products:
                                 state["candidates"][product["url"]] = product
-                            count = len(products)
-                            logging.info("%s: Status %s, %d mögliche Produktlinks",retailer,status,count)
+                            count += len(products)
+                            pages_read += 1
+                            next_url = next_listing_page(page, url, visited)
+                            if not next_url:
+                                break
+                            time.sleep(2)
+                        logging.info("%s: Status %s, %d Produktlink-Treffer auf %d Seite(n). Preis aufsteigend per URL angefragt, Shop-Sortierung nicht bestaetigt.", retailer, status, count, pages_read)
                     except (BrowserTimeout,Exception) as exc:
                         status = "error"
                         logging.warning("%s: %s",retailer,str(exc)[:180])
