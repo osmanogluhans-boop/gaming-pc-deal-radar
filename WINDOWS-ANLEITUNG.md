@@ -33,3 +33,9 @@ Unter `local-data/candidates.json` stehen *mögliche* Produktlinks; unter `local
 - Chrome startet nicht: Das Skript versucht automatisch den mitinstallierten Chromium-Browser.
 - Händlerseite zeigt Zugangsschutz: Nicht umgehen; alternative erlaubte Datenquellen nötig.
 - Nur leere Kandidatenliste: Der Test allein beweist keine vollständige Händlerabdeckung. Logdatei prüfen.
+
+## Preissortierung / weitere Suchseiten
+
+Das lokale Skript fordert für MediaMarkt und Saturn `sort=currentprice+asc` an (**günstigste Preise zuerst**). Ob der Shop den Parameter annimmt, muss im sichtbaren Browser geprüft werden; der Monitor behauptet keine bestätigte Sortierung. Pro Shop werden höchstens zwei öffentlich verlinkte Ergebnisseiten gelesen, falls ein eindeutiger „Weiter“-Link angeboten wird. Die Kandidatenliste ist weiterhin **kein bestätigter Marktpreisvergleich** und die Finanzierungsprüfung ist nicht implementiert. Cyberport bleibt nach der Cloudflare-Sperre pausiert; notebooksbilliger bleibt wegen fehlerhafter URLs pausiert. Das Skript stoppt zusätzliche Abrufe bei erkannten Sperrseiten.
+
+Bei bereits installierter Umgebung genügt es, die aktualisierte Datei `local_browser.py` zu ersetzen und danach `windows-starten.bat` erneut auszuführen. `windows-einrichten.bat` muss dafür nicht erneut ausgeführt werden.
