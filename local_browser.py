@@ -45,31 +45,93 @@ def blocked(page):
         return False
 
 
-def enable_zero_percent(page):
-    """Only sidebar filter interaction: one checkbox named '0% Finanzierung'."""
-    pattern = re.compile(r"0\s*%\s*Finanzierung", re.I)
+def finance_filter_confirmed(page):
+    """Check selected state, not just presence of marketing text."""
     try:
-        boxes = page.get_by_role("checkbox", name=pattern)
-        for index in range(min(boxes.count(), 12)):
-            box = boxes.nth(index)
-            if box.is_visible():
-                if not box.is_checked():
-                    box.check(timeout=5000)
-                    page.wait_for_timeout(1600)
-                return box.is_checked()
-        labels = page.locator("label").filter(has_text=pattern)
-        for index in range(min(labels.count(), 12)):
-            label = labels.nth(index)
-            check = label.locator('input[type="checkbox"]')
-            if label.is_visible() and check.count() == 1:
-                if not check.is_checked():
-                    label.click(timeout=5000)
-                    page.wait_for_timeout(1600)
-                return check.is_checked()
+        # Preferred: native/ARIA checkbox control has a checked state.
+        boxes = page.get_by_role("checkbox", name=re.compile(r"0\s*%\s*Finanzierung", re.I))
+        for i in range(min(boxes.count(), 12)):
+            c = boxes.nth(i)
+            if c.is_visible() and c.is_checked():
+                return True
+        # Some custom facets use buttons with aria-pressed, aria-selected.
+        for role in ("button", "option"):
+            for c in page.get_by_role(role, name=re.compile(r"0\s*%\s*Finanzierung", re.I)).all()[:12]:
+                if c.is_visible() and (c.get_attribute("aria-pressed") == "true" or c.get_attribute("aria-selected") == "true"):
+                    return True
+        # Real selected-filter chips expose a remove action.
+        for sel in ('[aria-label*="Filter entfernen"]', '[aria-label*="remove filter"]'):
+            for chip in page.locator(sel).all()[:30]:
+                if re.search(r"0\s*%\s*Finanzierung", chip.get_attribute("aria-label") or "", re.I):
+                    return True
+        # Shop campaign parameter is relevant only when present *after* applying a
+        # filter; it still does not prove a specific PC's financing eligibility.
+        if re.search(r"(?:wsvCampaign|financing|finanzierung)=", page.url, re.I) and re.search(
+            r"(?:0(?:%25|%)|0[%+]Finanzierung)", page.url, re.I):
+            return True
     except Exception as exc:
-        logging.warning("0%%-Filter konnte nicht aktiviert werden: %s", str(exc)[:180])
+        logging.warning("Finanzfilter-Status nicht lesbar: %s", str(exc)[:150])
     return False
 
+
+def enable_zero_percent(page):
+    """Click ONE visible 0%-Finanzierung sidebar facet, including custom controls."""
+    pattern = re.compile(r"^\s*0\s*%\s*Finanzierung(?:\s*\(\d+\))?\s*$", re.I)
+    if finance_filter_confirmed(page):
+        return True
+
+    try:
+        # Native checkboxes, including those with a hidden input inside a label.
+        labels = page.locator("label").filter(has_text=pattern)
+        for i in range(min(labels.count(), 15)):
+            candidate = labels.nth(i)
+            if candidate.is_visible():
+                candidate.click(timeout=4500)
+                page.wait_for_timeout(1800)
+                if finance_filter_confirmed(page):
+                    return True
+        boxes = page.get_by_role("checkbox", name=re.compile(r"0\s*%\s*Finanzierung", re.I))
+        for i in range(min(boxes.count(), 15)):
+            c = boxes.nth(i)
+            if c.is_visible():
+                c.check(timeout=4500)
+                page.wait_for_timeout(1800)
+                if finance_filter_confirmed(page):
+                    return True
+
+        # Many shop sidebar facets are custom buttons/links rather than checkboxes.
+        # Limit clicks to filter-sidebars, never banners or checkout links.
+        scopes = page.locator("aside, [role='complementary'], [data-testid*='filter'], [class*='filter'], [class*='Filter']")
+        for i in range(min(scopes.count(), 40)):
+            scope = scopes.nth(i)
+            if not scope.is_visible():
+                continue
+            texts = scope.get_by_text(pattern)
+            for j in range(min(texts.count(), 8)):
+                target = texts.nth(j)
+                if not target.is_visible():
+                    continue
+                target.click(timeout=4000)
+                page.wait_for_timeout(1800)
+                if finance_filter_confirmed(page):
+                    return True
+                # Avoid repeated blind clicks if URL/filter state can't be confirmed.
+                logging.warning("0%%-Filter angeklickt, Aktivierung aber nicht nachweisbar")
+                return False
+    except Exception as exc:
+        logging.warning("0%%-Filter-Interaktion fehlgeschlagen: %s", str(exc)[:200])
+    return False
+
+
+def save_filter_diagnostic(page, retailer):
+    """A screenshot for troubleshooting when UI differs; stored only on laptop."""
+    try:
+        slug = re.sub(r"[^a-z0-9]+", "-", retailer.lower())
+        filename = DATA / ("filter-debug-" + slug + ".png")
+        page.screenshot(path=str(filename), full_page=False)
+        logging.warning("%s: Filter nicht bestaetigt. Screenshot lokal: %s", retailer, filename)
+    except Exception as exc:
+        logging.warning("%s: Filter-Screenshot fehlgeschlagen: %s", retailer, str(exc)[:130])
 
 
 def sort_price_ascending(page):
@@ -263,6 +325,7 @@ def main():
                         filter_selected = enable_zero_percent(page)
                         if not filter_selected:
                             logging.warning("%s: 0%% filter not confirmed; skipping results", retailer)
+                            save_filter_diagnostic(page, retailer)
                             continue
                         if blocked(page):
                             status = "blocked"
@@ -274,6 +337,7 @@ def main():
                         filter_still_selected = enable_zero_percent(page)
                         if not filter_still_selected:
                             logging.warning("%s: 0%% Filter nach Sortierung nicht bestätigt; überspringe Ergebnisse", retailer)
+                            save_filter_diagnostic(page, retailer)
                             continue
                         page.wait_for_timeout(1300)
                         domain = urlsplit(search_url).netloc.lower()
