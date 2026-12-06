@@ -28,7 +28,8 @@ SOURCES = [
     ("MediaMarkt", "https://www.mediamarkt.de/de/search.html?query=gaming%20pc%20rtx%205070"),
     ("Saturn", "https://www.saturn.de/de/search.html?query=gaming%20pc%20rtx%205070"),
     ("Cyberport", "https://www.cyberport.de/gaming/gaming-pcs.html?sortBy=PRD-2B1T_de_price_asc&refinementList%5Bfacets.RAM-Standard.values%5D%5B0%5D=DDR5&refinementList%5Bfacets.Prozessorhersteller.values%5D%5B0%5D=AMD&refinementList%5Bfacets.Grafikchip.values%5D%5B0%5D=GeForce%20RTX%205070&refinementList%5Bfacets.Grafikchip.values%5D%5B1%5D=GeForce%20RTX%205070%20Ti&refinementList%5Bfacets.Grafikchip.values%5D%5B2%5D=Radeon%20RX%209070%20XT&refinementList%5Bfacets.Grafikchip.values%5D%5B3%5D=GeForce%20RTX%205090&refinementList%5Bfacets.Grafikchip.values%5D%5B4%5D=GeForce%20RTX%205080&refinementList%5Bfacets.Grafikchip.values%5D%5B5%5D=Radeon%20RX%209070"),
-    ("notebooksbilliger", "https://www.notebooksbilliger.de/pc%2Bsysteme/gaming%2Bpc%2Bpc%2Bsysteme?sortListing=property_sort_price_link_asc"),
+    # notebooksbilliger vorlaeufig deaktiviert: beide getesteten URLs zeigten Fehlerseiten.
+    # Erst nach einem vom Nutzer manuell im normalen Chrome geprueften Produktlisten-Link aktivieren.
 ]
 GPU = re.compile(r"(?:RTX\s*50(?:70(?:\s*Ti)?|80|90)|RX\s*9070(?:\s*XT)?)", re.I)
 RAM = re.compile(r"\b(?:32|48|64|96|128)\s*GB\b.{0,30}\bDDR\s*5\b|\bDDR\s*5\b.{0,30}\b(?:32|48|64|96|128)\s*GB\b",re.I)
@@ -91,13 +92,13 @@ def main():
         # Keep a separate profile; no need to import the user's personal browser cookies.
         try:
             context = p.chromium.launch_persistent_context(
-                str(PROFILE_DIR), channel="chrome", headless=False, chromium_sandbox=True,
+                str(PROFILE_DIR), channel="chrome", headless=False,
                 locale="de-DE", viewport={"width":1280,"height":850}
             )
         except Exception as exc:
             logging.warning("Chrome konnte nicht gestartet werden (%s). Versuche Playwright-Chromium.",str(exc)[:160])
             context = p.chromium.launch_persistent_context(
-                str(PROFILE_DIR), headless=False, chromium_sandbox=True, locale="de-DE",
+                str(PROFILE_DIR), headless=False, locale="de-DE",
                 viewport={"width":1280,"height":850}
             )
         page = context.pages[0] if context.pages else context.new_page()
