@@ -4,7 +4,6 @@ on:
     paths:
       - 'radar.py'
       - 'local_browser.py'
-      - 'filter_einmal_einrichten.py'
       - 'requirements.txt'
       - 'requirements-local.txt'
       - '.github/workflows/code-check.yml'
@@ -20,7 +19,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Python-Syntax pruefen
-        run: python -m py_compile radar.py local_browser.py filter_einmal_einrichten.py
+        run: python -m py_compile radar.py local_browser.py
       - name: Abhaengigkeiten pruefen
         run: |
           python -m pip install -r requirements.txt -r requirements-local.txt
