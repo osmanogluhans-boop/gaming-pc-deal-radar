@@ -12,7 +12,7 @@ import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin, urlsplit, parse_qs, unquote_plus
 
 from playwright.sync_api import sync_playwright
 
@@ -24,7 +24,7 @@ URL_CONFIG = DATA / "shop-urls.json"
 INTERVAL_SEC = 300
 SOURCES = [
     ("MediaMarkt", "https://www.mediamarkt.de/de/search.html?query=ddr5&graphicsCard=NVIDIA%20GeForce%20RTX%205090%20OR%20NVIDIA%20GeForce%20RTX%205070%20TI%20OR%20NVIDIA%20GeForce%20RTX%205080%20OR%20NVIDIA%20GeForce%20RTX%205070&wsvCampaign=5__0%%20Finanzierung&sort=currentprice+asc"),
-    ("Saturn", "https://www.saturn.de/de/search.html?query=ddr5"),
+    ("Saturn", "https://www.saturn.de/de/search.html?query=ddr5&graphicsCard=NVIDIA%20GeForce%20RTX%205080%20OR%20NVIDIA%20GeForce%20RTX%205070%20TI%20OR%20NVIDIA%20GeForce%20RTX%205070%20OR%20NVIDIA%20GeForce%20RTX%205090&wsvCampaign=5__0%%20Finanzierung&sort=currentprice+asc"),
     # Cyberport paused after an explicit Cloudflare block.
     # notebooksbilliger paused after repeated page-not-found responses.
 ]
@@ -36,6 +36,26 @@ ZERO = re.compile(r"(?:0(?:[,.]0+)?\s*%\s*(?:effektiver\s*Jahreszins|eff\.\s*Jah
 TERM = re.compile(r"\b(24|30|36|40|48|60)\s*(?:Monate|Monaten|Monatsraten|Raten)\b", re.I)
 BAD_STATUS = re.compile(r"nicht\s*lieferbar|nicht\s*verfügbar|ausverkauft|derzeit\s*nicht\s*verfügbar", re.I)
 BLOCK_MARKERS = ("sorry, you have been blocked", "attention required", "you are unable to access", "access denied")
+
+
+def valid_saved_search(url, retailer):
+    """Validate the shop's real URL parameters, including literal double %%."""
+    parsed = urlsplit(url)
+    expected = "www.mediamarkt.de" if retailer == "MediaMarkt" else "www.saturn.de"
+    if parsed.scheme != "https" or parsed.netloc != expected or parsed.path != "/de/search.html":
+        return False, "Unerwartete Suchseite"
+    params = parse_qs(parsed.query, keep_blank_values=True)
+    if params.get("query", [""])[0].strip().lower() != "ddr5":
+        return False, "DDR5 fehlt"
+    if params.get("sort", [""])[0].lower().replace(" ", "") != "currentprice+asc":
+        return False, "Preissortierung fehlt"
+    campaign = unquote_plus(params.get("wsvCampaign", [""])[0])
+    if not re.search(r"0\s*%+\s*Finanzierung", campaign, re.I):
+        return False, "0%-Finanzierungsfilter fehlt"
+    graphics = params.get("graphicsCard", [""])[0]
+    if not all(label in graphics for label in ("RTX 5070", "RTX 5070 TI", "RTX 5080", "RTX 5090")):
+        return False, "Grafikkartenfilter fehlt"
+    return True, "OK"
 
 
 def blocked(page):
@@ -321,6 +341,7 @@ def main():
     # Der vom Nutzer selbst erstellte MediaMarkt-Link ist fest konfiguriert.
     # Saturn wird spaeter durch einen eigenen fertigen Link ergaenzt.
     saved_urls["MediaMarkt"] = SOURCES[0][1]
+    saved_urls["Saturn"] = SOURCES[1][1]
 
 
     with sync_playwright() as driver:
@@ -354,8 +375,7 @@ def main():
                         status = str(response.status) if response else "no-response"
                         # Use the exact manually prepared and saved search URL.
                         # Do not try to click custom shop filters on every scan.
-                        from filter_einmal_einrichten import valid as saved_filter_valid
-                        confirmed, reason = saved_filter_valid(page.url, retailer)
+                        confirmed, reason = valid_saved_search(page.url, retailer)
                         if not confirmed:
                             logging.warning("%s: Gefilterte Suchadresse nicht mehr gueltig: %s", retailer, reason)
                             save_filter_diagnostic(page, retailer)
