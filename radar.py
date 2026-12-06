@@ -32,16 +32,17 @@ PRODUCT_PATH = re.compile(r"/(?:product|produkt|p|de/product|gaming-pc|artikel|p
 # Public discovery pages: not all vendors permit automated access.
 # Do not assume missing results = no deals. No login, captchas, or bypass.
 SOURCES = [
-    ("MediaMarkt", "https://www.mediamarkt.de/de/search.html?query=gaming%20pc%20rtx%205070"),
-    ("Saturn", "https://www.saturn.de/de/search.html?query=gaming%20pc%20rtx%205070"),
-    ("Cyberport", "https://www.cyberport.de/gaming/gaming-pcs.html?sortBy=PRD-2B1T_de_price_asc&refinementList%5Bfacets.RAM-Standard.values%5D%5B0%5D=DDR5&refinementList%5Bfacets.Prozessorhersteller.values%5D%5B0%5D=AMD&refinementList%5Bfacets.Grafikchip.values%5D%5B0%5D=GeForce%20RTX%205070&refinementList%5Bfacets.Grafikchip.values%5D%5B1%5D=GeForce%20RTX%205070%20Ti&refinementList%5Bfacets.Grafikchip.values%5D%5B2%5D=Radeon%20RX%209070%20XT&refinementList%5Bfacets.Grafikchip.values%5D%5B3%5D=GeForce%20RTX%205090&refinementList%5Bfacets.Grafikchip.values%5D%5B4%5D=GeForce%20RTX%205080&refinementList%5Bfacets.Grafikchip.values%5D%5B5%5D=Radeon%20RX%209070"),
-    ("notebooksbilliger", "https://www.notebooksbilliger.de/pc%2Bsysteme/gaming%2Bpc%2Bpc%2Bsysteme?sortListing=property_sort_price_link_asc"),
+    # These accessible public pages belong to the separate cloud scanner.
+    # MediaMarkt and Saturn are monitored by local_browser.py on Windows.
     ("Alternate", "https://www.alternate.de/listing.xhtml?q=gaming+pc+rtx+5070"),
     ("Amazon", "https://www.amazon.de/s?k=gaming+pc+rtx+5070+32gb+ddr5"),
     ("CSL", "https://www.csl-computer.com/catalogsearch/result/?q=rtx+5070"),
     ("MIFCOM", "https://www.mifcom.de/search?query=rtx%205070"),
     ("Dubaro", "https://www.dubaro.de/"),
     ("Memory PC", "https://www.memorypc.de/"),
+    # Cyberport and notebooksbilliger are NOT actively scanned because direct
+    # access was blocked / wrong links returned errors. Do not retry those
+    # endpoints or imply that alternate data feeds have already been set up.
 ]
 
 def fetch(url):
