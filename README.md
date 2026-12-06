@@ -36,7 +36,7 @@ Der separate Test-Workflow `.github/workflows/telegram-test.yml` wurde erfolgrei
 
 ## Aktualisieren ohne Neuinstallation
 
-Bei laufendem Windows-Scanner: schwarzes Fenster aktivieren, `Strg+C`, danach nur die neue `local_browser.py` in den bestehenden Installationsordner kopieren und `windows-starten.bat` erneut ausführen. **Zusätzlich** wurde `requests` als lokale Abhängigkeit ergänzt; daher diesmal einmal `windows-einrichten.bat` ausführen, sofern `requests` im bisherigen virtuellen Environment fehlt. Bei einem vollständig neuen ZIP-Ordner immer zuerst `windows-einrichten.bat`.
+Bei laufendem Windows-Scanner: schwarzes Fenster aktivieren, `Strg+C`, danach nur die neue `local_browser.py` in den bestehenden Installationsordner kopieren und `windows-starten.bat` erneut ausführen. Die bestehende Python-Umgebung bleibt gültig; eine erneute Einrichtung ist nur bei einer vollständig neu entpackten ZIP in einem anderen Ordner nötig.
 
 ## Kosten und Schutz
 
