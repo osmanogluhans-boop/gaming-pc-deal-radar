@@ -1,28 +1,28 @@
-# Windows 10 – Suche mit einmalig gespeicherten Shopfiltern
+# Windows 10 – fertige Händler-Suchlinks
 
-Der automatische Klick auf **0% Finanzierung** hat nachweislich nicht funktioniert. Anstatt weitere unzuverlässige Klickversuche einzubauen, stellen wir die Suche **einmal manuell im sichtbaren Browser** ein und speichern ihre gefilterte Suchadresse.
+## MediaMarkt ist eingerichtet
 
-## Einmalige Einrichtung
+Der vom Nutzer manuell zusammengestellte MediaMarkt-Link ist jetzt direkt im Scanner gespeichert. Er enthält:
+- Suche `ddr5`
+- Grafikkartenfilter RTX 5070 / 5070 Ti / 5080 / 5090
+- Kampagnenfilter `0% Finanzierung`
+- `sort=currentprice+asc` (Preis aufsteigend)
 
-1. Im bisherigen Programm das schwarze Fenster aktivieren und mit **Strg + C** beenden.
-2. Auf GitHub **Code → Download ZIP** wählen und die Dateien in einen neuen Ordner entpacken. In einem neuen Ordner zunächst **windows-einrichten.bat** ausführen. Wer nur aktualisiert, kann die drei Dateien `filter-einmal-einrichten.bat`, `filter_einmal_einrichten.py` und `local_browser.py` in den bisherigen Programmordner kopieren und muss Python nicht erneut einrichten.
-3. **filter-einmal-einrichten.bat** doppelklicken.
-4. Ein Chrome-Fenster öffnet zuerst **MediaMarkt**. Hier **DDR5** suchen, **0% Finanzierung** ankreuzen und **Preis aufsteigend** auswählen.
-5. Zurück im schwarzen Fenster **Enter** drücken. Das Programm versucht die gefilterte Suchadresse zu überprüfen und sicher unter `local-data/shop-urls.json` zu speichern.
-6. Das Gleiche für **Saturn** ausführen. Wenn die Bestätigung nicht gelingt, **nicht** so tun, als sei die Suche gefiltert: das Programm erklärt, was in der Adresse fehlt. Du kannst diesen Shop überspringen und uns einen Screenshot der sichtbaren Filter sowie die öffentliche URL zeigen.
-7. Nach erfolgreicher Einrichtung **windows-starten.bat** doppelklicken. Das Programm ruft nur gespeicherte gefilterte Suchadressen auf und prüft mögliche Gaming-PCs.
+Du musst für MediaMarkt die Filter **nicht erneut anklicken** und **nicht** das Programm `filter-einmal-einrichten.bat` ausführen.
 
-## Was bereits funktioniert – und was nicht
+## Saturn steht noch aus
 
-- Die Cloud-Suche ist separat unter GitHub Actions eingerichtet und versucht andere öffentliche Händler zu prüfen.
-- Der lokale Scanner prüft **nur** MediaMarkt und Saturn. Cyberport ist wegen Cloudflare gesperrt; notebooksbilliger wurde wegen ungültiger Adressen ausgesetzt.
-- Der lokale Filter-Speichermechanismus ist noch **nicht an deinem Laptop getestet**. Nicht jeder Shop kodiert alle gesetzten Filter in der URL. Wenn die Filter nicht dauerhaft in der URL erhalten bleiben, ist dieser Weg nicht zuverlässig.
-- Eine ausgewählte Shop-Checkbox beweist **keine** echte 0%-Finanzierung über mindestens 24 Monate für den konkreten Händlerartikel.
-- **Automatische Telegram-Deal-Benachrichtigungen sind noch nicht aktiv.** Verkäufer, Lieferbarkeit, Gesamtpreis, individuelle Finanzierung und Wertvergleich können noch nicht sicher genug bestätigt werden.
+Bitte einen separat manuell gefilterten Saturn-Link senden. Bis dahin bleibt Saturn im lokalen Skript übersprungen (sofern kein bereits gespeicherter gültiger Saturn-Link vorhanden ist).
 
-## Sicherheit und Kosten
+## Aktualisierung auf dem Windows-10-Laptop
 
-- Kein neuer Telegram-Token und keine Shop-Zugangsdaten erforderlich. Keine Käufe, Anmeldungen, Kreditanträge oder Umgehung von Sperrseiten.
-- Daten bleiben im lokalen Ordner `local-data/`, der im öffentlichen Git-Repository ignoriert wird.
-- Kostenloses Programm; Laptop benötigt Strom und muss eingeschaltet bleiben. Das Fünf-Minuten-Intervall ist ein Ziel, kein garantierter Takt.
-- Bei einer Chrome-Warnung zu `--no-sandbox` diese Browserautomatisierung **nicht dauerhaft unbeaufsichtigt** laufen lassen, bis wir die Browser-Sicherheit geklärt haben.
+1. Im laufenden schwarzen Fenster `Strg+C` drücken.
+2. Nur die aktuelle `local_browser.py` aus GitHub herunterladen und im bisherigen Installationsordner ersetzen. Die vorhandene Datei `filter_einmal_einrichten.py` muss im Ordner bleiben, weil sie vom lokalen Scanner zur URL-Kontrolle verwendet wird.
+3. `windows-starten.bat` doppelklicken. Eine neue Einrichtung ist im bisherigen Ordner nicht nötig.
+4. Prüfen, ob die Ergebnisse tatsächlich die gesetzten Shopfilter enthalten. Händler können die Filter im Laufe der Zeit verändern.
+
+**Noch kein geprüfter Deal-Alarm:** Das Skript kann mögliche Geräte und Preise sammeln, aber die konkrete produktbezogene Verfügbarkeit, vollständigen Kosten, Verkäufer und echte 0%-Finanzierung über mindestens 24 Monate noch nicht durchgehend sicher bestätigen. Deshalb sind automatische Telegram-Deal-Nachrichten weiterhin deaktiviert.
+
+**Cloud:** Das getrennte GitHub-Suchprogramm bleibt unverändert. Cyberport ist wegen Cloudflare-Sperre pausiert und notebooksbilliger wegen fehlerhafter Suchadressen.
+
+**Sicherheit:** Das sichtbare Chrome kann eine `--no-sandbox`-Warnung anzeigen; diesen automatisierten Browser vorerst nicht dauerhaft unbeaufsichtigt lassen, bis eine sichere Startkonfiguration getestet ist. Keine Zugangsdaten veröffentlichen, keine Händler-Sperren umgehen.
