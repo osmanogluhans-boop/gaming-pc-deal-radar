@@ -20,9 +20,6 @@ CYBERPORT_BLOCK_COOLDOWN = 6 * 60 * 60
 NBB_URL = "https://www.notebooksbilliger.de/produkte/gaming?zsorting=niedrigster_preis_zuerst&grafikkarte=grafikkarte__%23__geforce_rtx_5070,grafikkarte__%23__geforce_rtx_5070ti,grafikkarte__%23__geforce_rtx_5080,grafikkarte__%23__geforce_rtx_5090,grafikkarte__%23__geforce_rtx_5060&produkttyp=propertygroupname__%23__pc,propertygroupname__%23__notebooks&arbeitsspeicher=28-128"
 NBB_INTERVAL = 15 * 60
 NBB_BLOCK_COOLDOWN = 6 * 60 * 60
-CASEKING_URL = "https://www.caseking.de/pc-systeme?prefn1=pim_graphics_card_in_system&prefv1=NVIDIA+GeForce+RTX+5070%7CNVIDIA+GeForce+RTX+5070+Ti%7CNVIDIA+GeForce+RTX+5080%7CNVIDIA+GeForce+RTX+5090%7CAMD+Radeon+RX+9070+XT&prefn2=pim_memory_type&prefv2=DDR5&srule=Price+Ascending&page=1"
-CASEKING_INTERVAL = 15 * 60
-CASEKING_BLOCK_COOLDOWN = 6 * 60 * 60
 SESSION = requests.Session()
 SESSION.headers.update({
     "User-Agent": "Mozilla/5.0 (compatible; GamingPCDealRadar/1.0; price-monitor; no-login)",
@@ -326,92 +323,6 @@ def scan_nbb(state, candidates):
 
 
 
-def caseking_listing_products(soup):
-    """Extract plausible gaming-PC product cards, excluding category/navigation links."""
-    found = {}
-    for a in soup.select("a[href]"):
-        target = urljoin("https://www.caseking.de", a.get("href", "")).split("#")[0]
-        parsed = urlparse(target)
-        if parsed.netloc not in ("www.caseking.de", "caseking.de"):
-            continue
-        if not parsed.path.startswith("/pc-systeme/"):
-            continue
-        if parsed.path.rstrip("/") == "/pc-systeme":
-            continue
-        card = a.find_parent(["article", "li"]) or a.parent
-        label = " ".join((a.get_text(" ", strip=True), card.get_text(" ", strip=True)[:350] if card else ""))
-        if not GPU.search(label):
-            continue
-        if re.search(r"\b(?:notebook|laptop|grafikkarte einzeln|grafikkarten)\b", label, re.I):
-            continue
-        # Product detail links typically have a distinct path/extension; avoid facets.
-        if len(parsed.path.strip("/").split("/")) < 2:
-            continue
-        found[target] = hashlib.sha256(label[:550].encode()).hexdigest()[:20]
-    return dict(list(found.items())[:80])
-
-
-def scan_caseking(state, candidates):
-    """Check first Caseking listing page every 15m; detail views only on change."""
-    now = datetime.now(timezone.utc)
-    watch = state.setdefault("caseking_watch", {})
-    last = watch.get("checked_at")
-    if last:
-        try:
-            if (now - datetime.fromisoformat(last)).total_seconds() < CASEKING_INTERVAL:
-                return
-        except ValueError:
-            pass
-    retry_at = watch.get("retry_after")
-    if retry_at:
-        try:
-            if now < datetime.fromisoformat(retry_at):
-                return
-        except ValueError:
-            pass
-    watch["checked_at"] = now.isoformat()
-    try:
-        res = SESSION.get(CASEKING_URL, timeout=TIMEOUT, allow_redirects=True)
-    except requests.RequestException as exc:
-        watch["status"] = "network_error"
-        LOG.warning("Caseking unavailable: %s", str(exc)[:140])
-        return
-    if res.status_code in (403, 429):
-        watch["status"] = "blocked"
-        watch["retry_after"] = (now + timedelta(seconds=CASEKING_BLOCK_COOLDOWN)).isoformat()
-        LOG.warning("Caseking HTTP %s, pause 6h; no bypass.", res.status_code)
-        return
-    if res.status_code != 200 or "text/html" not in res.headers.get("content-type", ""):
-        watch["status"] = f"http_{res.status_code}"
-        return
-    soup = BeautifulSoup(res.text[:2_500_000], "html.parser")
-    if any(v in soup.get_text(" ", strip=True)[:1800].lower() for v in
-           ("sorry, you have been blocked", "attention required", "access denied")):
-        watch["status"] = "blocked"
-        watch["retry_after"] = (now + timedelta(seconds=CASEKING_BLOCK_COOLDOWN)).isoformat()
-        return
-    cards = caseking_listing_products(soup)
-    if not cards:
-        watch["status"] = "no_visible_product_cards"
-        LOG.warning("Caseking listing: no parsable PC cards, baseline unchanged.")
-        return
-    previous = watch.get("cards", {})
-    changed = [u for u, fingerprint in cards.items() if previous.get(u) != fingerprint]
-    pending = list(dict.fromkeys([u for u in watch.get("pending", []) if u in cards] + changed))
-    watch["cards"] = cards
-    watch["status"] = "ok"
-    watch["visible_products"] = len(cards)
-    watch["changed_products"] = len(changed)
-    watch["pending"] = pending[3:]
-    LOG.info("Caseking: %d possible PCs, %d changed, %d queued", len(cards), len(changed), len(pending))
-    for url in pending[:3]:
-        data = check_offer(url, "Caseking")
-        if data:
-            key = hashlib.sha256(url.encode()).hexdigest()[:20]
-            candidates[key] = data
-    # 0%-financing and >=24 months cannot be assumed from listing filters.
-
-
 def telegram(text):
     token=os.environ.get("TELEGRAM_BOT_TOKEN","").strip()
     chat=os.environ.get("TELEGRAM_CHAT_ID","").strip()
@@ -456,7 +367,6 @@ def main():
                 if telegram(msg): state.setdefault("notified",{})[key]=data["price"]
     scan_cyberport(state, candidates)
     scan_nbb(state, candidates)
-    scan_caseking(state, candidates)
     state["last_scan"]=datetime.now(timezone.utc).isoformat()
     # Limit public output to non-sensitive, product discovery metadata.
     state["candidates"]=dict(list(candidates.items())[-250:])
