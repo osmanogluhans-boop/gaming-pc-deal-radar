@@ -23,8 +23,8 @@ STATE_PATH = DATA / "candidates.json"
 PROFILE = DATA / "browser-profile"
 INTERVAL_SEC = 300
 SOURCES = [
-    ("MediaMarkt", "https://www.mediamarkt.de/de/search.html?query=ddr5&graphicsCard=NVIDIA%20GeForce%20RTX%205090%20OR%20NVIDIA%20GeForce%20RTX%205070%20TI%20OR%20NVIDIA%20GeForce%20RTX%205080%20OR%20NVIDIA%20GeForce%20RTX%205070&wsvCampaign=5__0%%20Finanzierung&sort=currentprice+asc"),
-    ("Saturn", "https://www.saturn.de/de/search.html?query=ddr5&graphicsCard=NVIDIA%20GeForce%20RTX%205080%20OR%20NVIDIA%20GeForce%20RTX%205070%20TI%20OR%20NVIDIA%20GeForce%20RTX%205070%20OR%20NVIDIA%20GeForce%20RTX%205090&wsvCampaign=5__0%%20Finanzierung&sort=currentprice+asc"),
+    ("MediaMarkt", "https://www.mediamarkt.de/de/search.html?query=ddr5&graphicsCard=NVIDIA%20GeForce%20RTX%205090%20OR%20NVIDIA%20GeForce%20RTX%205070%20TI%20OR%20NVIDIA%20GeForce%20RTX%205080%20OR%20NVIDIA%20GeForce%20RTX%205070&wsvCampaign=5__0%25%20Finanzierung&sort=currentprice+asc"),
+    ("Saturn", "https://www.saturn.de/de/search.html?query=ddr5&graphicsCard=NVIDIA%20GeForce%20RTX%205080%20OR%20NVIDIA%20GeForce%20RTX%205070%20TI%20OR%20NVIDIA%20GeForce%20RTX%205070%20OR%20NVIDIA%20GeForce%20RTX%205090&wsvCampaign=5__0%25%20Finanzierung&sort=currentprice+asc"),
 ]
 GPU = re.compile(r"\b(?:RTX\s*5070(?:\s*Ti)?|RTX\s*5080|RTX\s*5090|RX\s*9070(?:\s*XT)?)\b", re.I)
 RAM = re.compile(r"(?:\b(?:32|48|64|96|128)\s*GB\b.{0,45}\bDDR\s*5\b|\bDDR\s*5\b.{0,45}\b(?:32|48|64|96|128)\s*GB\b)", re.I | re.S)
@@ -33,11 +33,11 @@ PRICE = re.compile(r"(?:€\s*)?(\d{1,2}(?:\.\d{3})+|\d{3,4})(?:,(\d{2}))?\s*(?:
 ZERO = re.compile(r"(?:0(?:[,.]0+)?\s*%\s*(?:effektiver\s*Jahreszins|eff\.\s*Jahreszins)|(?:effektiver\s*Jahreszins|eff\.\s*Jahreszins)\s*:?\s*0(?:[,.]0+)?\s*%)", re.I)
 TERM = re.compile(r"\b(24|30|36|40|48|60)\s*(?:Monate|Monaten|Monatsraten|Raten)\b", re.I)
 BAD_STATUS = re.compile(r"nicht\s*lieferbar|nicht\s*verfügbar|ausverkauft|derzeit\s*nicht\s*verfügbar", re.I)
-BLOCK_MARKERS = ("sorry, you have been blocked", "attention required", "you are unable to access", "access denied")
+BLOCK_MARKERS = ("sorry, you have been blocked", "attention required", "you are unable to access", "access denied", "invalid url string", "partial workflow threw")
 
 
 def valid_saved_search(url, retailer):
-    """Validate the shop's real URL parameters, including literal double %%."""
+    """Validate selected retailer, DDR5, financing campaign and ascending price."""
     parsed = urlsplit(url)
     expected = "www.mediamarkt.de" if retailer == "MediaMarkt" else "www.saturn.de"
     if parsed.scheme != "https" or parsed.netloc != expected or parsed.path != "/de/search.html":
@@ -47,7 +47,7 @@ def valid_saved_search(url, retailer):
         return False, "DDR5 fehlt"
     if params.get("sort", [""])[0].lower().replace(" ", "").replace("+", "") != "currentpriceasc":
         return False, "Preissortierung fehlt"
-    campaign = unquote_plus(params.get("wsvCampaign", [""])[0])
+    campaign = params.get("wsvCampaign", [""])[0]
     if not re.search(r"0\s*%+\s*Finanzierung", campaign, re.I):
         return False, "0%-Finanzierungsfilter fehlt"
     graphics = params.get("graphicsCard", [""])[0]
@@ -236,7 +236,7 @@ def main():
                         page.wait_for_timeout(1500)
                         if (response and response.status in (403, 429, 404)) or blocked(page):
                             status = "blocked_or_missing"
-                            logging.warning("%s: page blocked or missing", retailer)
+                            logging.warning("%s: Seite gesperrt, ungueltig oder nicht erreichbar", retailer)
                             continue
                         status = str(response.status) if response else "no-response"
                         dismiss_cookie_dialog(page)
@@ -248,7 +248,9 @@ def main():
                             save_filter_diagnostic(page, retailer)
                             continue
                         if blocked(page):
-                            status = "blocked"
+                            status = "error_or_blocked"
+                            logging.warning("%s: Fehlerseite statt PC-Ergebnisliste", retailer)
+                            save_filter_diagnostic(page, retailer)
                             continue
                         page.wait_for_timeout(1300)
                         domain = urlsplit(configured_url).netloc.lower()
