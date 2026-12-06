@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Public Windows 10 browser listing collector. No bypasses, no unverified deal alerts."""
+"""Simple local monitor: DDR5 -> one 0% checkbox -> inspect PC product pages.
+
+Designed for public shop pages. No anti-bot circumvention, login, credit or
+purchase action. Does not alert without product-level financing evidence.
+"""
 from __future__ import annotations
 
 import json
@@ -8,153 +12,188 @@ import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urljoin, urlsplit, urlunsplit, parse_qsl, urlencode
+from urllib.parse import urljoin, urlsplit
 
+import requests
 from playwright.sync_api import sync_playwright
 
-BASE = Path(__file__).resolve().parent
-DATA = BASE / "local-data"
-STATE = DATA / "candidates.json"
+ROOT = Path(__file__).resolve().parent
+DATA = ROOT / "local-data"
+STATE_PATH = DATA / "candidates.json"
+TELEGRAM_CONFIG = DATA / "telegram.json"
 PROFILE = DATA / "browser-profile"
-INTERVAL = 300
-PAGES_PER_SOURCE = 2
-
-# Shopper search: DDR5 -> filter financing -> filter GPU -> ascending price.
+INTERVAL_SEC = 300
 SOURCES = [
     ("MediaMarkt", "https://www.mediamarkt.de/de/search.html?query=ddr5&sort=currentprice+asc"),
     ("Saturn", "https://www.saturn.de/de/search.html?query=ddr5&sort=currentprice+asc"),
-    # Cyberport disabled after Cloudflare block; notebooksbilliger URLs unverified.
+    # Cyberport paused after an explicit Cloudflare block.
+    # notebooksbilliger paused after repeated page-not-found responses.
 ]
-GPU = re.compile(r"(?:RTX\s*50(?:70(?:\s*Ti)?|80|90)|RX\s*9070(?:\s*XT)?)", re.I)
-RAM = re.compile(r"\b(?:32|48|64|96|128)\s*GB\b.{0,30}\bDDR\s*5\b|\bDDR\s*5\b.{0,30}\b(?:32|48|64|96|128)\s*GB\b", re.I)
-ALLOWED_GPU_LABELS = ("RTX 5070", "RTX 5070 Ti", "RTX 5080", "RTX 5090",
-                      "RX 9070", "RX 9070 XT")
+GPU = re.compile(r"\b(?:RTX\s*5070(?:\s*Ti)?|RTX\s*5080|RTX\s*5090|RX\s*9070(?:\s*XT)?)\b", re.I)
+RAM = re.compile(r"(?:\b(?:32|48|64|96|128)\s*GB\b.{0,45}\bDDR\s*5\b|\bDDR\s*5\b.{0,45}\b(?:32|48|64|96|128)\s*GB\b)", re.I | re.S)
+CPU = re.compile(r"\b(?:Ryzen\s*[579]\s*[- ]?\s*\d{4,5}[A-Z0-9]*|Core\s*i[579][-\s]?\d{4,5}[A-Z]*|Core\s*Ultra\s*[579]\s*\d{3}[A-Z]*)\b", re.I)
+PRICE = re.compile(r"(?:€\s*)?(\d{1,2}(?:\.\d{3})+|\d{3,4})(?:,(\d{2}))?\s*(?:€|EUR)?", re.I)
+ZERO = re.compile(r"(?:0(?:[,.]0+)?\s*%\s*(?:effektiver\s*Jahreszins|eff\.\s*Jahreszins)|(?:effektiver\s*Jahreszins|eff\.\s*Jahreszins)\s*:?\s*0(?:[,.]0+)?\s*%)", re.I)
+TERM = re.compile(r"\b(24|30|36|40|48|60)\s*(?:Monate|Monaten|Monatsraten|Raten)\b", re.I)
+BAD_STATUS = re.compile(r"nicht\s*lieferbar|nicht\s*verfügbar|ausverkauft|derzeit\s*nicht\s*verfügbar", re.I)
+BLOCK_MARKERS = ("sorry, you have been blocked", "attention required", "you are unable to access", "access denied")
 
 
-def clean_url(value):
-    p = urlsplit(value)
-    query = [(k, v) for k, v in parse_qsl(p.query) if not k.startswith(("utm_", "tracking", "ref_"))]
-    return urlunsplit((p.scheme, p.netloc, p.path, urlencode(query), ""))
-
-
-def is_blocked(page):
+def blocked(page):
     try:
-        text = (page.title() + " " + page.locator("body").inner_text(timeout=3000)[:1200]).lower()
-        return any(marker in text for marker in (
-            "sorry, you have been blocked", "attention required",
-            "you are unable to access", "access denied", "zugriff verweigert"))
+        text = (page.title() + " " + page.locator("body").inner_text(timeout=3000)[:1500]).lower()
+        return any(marker in text for marker in BLOCK_MARKERS)
     except Exception:
         return False
 
 
-def set_checkbox(page, search_pattern):
-    """Only engage visible, genuine checkbox controls; never click general marketing links."""
-    pattern = re.compile(search_pattern, re.I)
+def enable_zero_percent(page):
+    """Only sidebar filter interaction: one checkbox named '0% Finanzierung'."""
+    pattern = re.compile(r"0\s*%\s*Finanzierung", re.I)
     try:
-        labels = page.locator("label").filter(has_text=pattern)
-        for index in range(min(labels.count(), 20)):
-            label = labels.nth(index)
-            if not label.is_visible():
-                continue
-            box = label.locator('input[type="checkbox"]')
-            if box.count() == 1:
-                if not box.is_checked():
-                    label.click(timeout=3000)
-                    page.wait_for_timeout(1200)
-                return box.is_checked()
         boxes = page.get_by_role("checkbox", name=pattern)
-        for index in range(min(boxes.count(), 20)):
+        for index in range(min(boxes.count(), 12)):
             box = boxes.nth(index)
-            if not box.is_visible():
-                continue
-            if not box.is_checked():
-                box.check(timeout=3000)
-                page.wait_for_timeout(1200)
-            return box.is_checked()
+            if box.is_visible():
+                if not box.is_checked():
+                    box.check(timeout=5000)
+                    page.wait_for_timeout(1600)
+                return box.is_checked()
+        labels = page.locator("label").filter(has_text=pattern)
+        for index in range(min(labels.count(), 12)):
+            label = labels.nth(index)
+            check = label.locator('input[type="checkbox"]')
+            if label.is_visible() and check.count() == 1:
+                if not check.is_checked():
+                    label.click(timeout=5000)
+                    page.wait_for_timeout(1600)
+                return check.is_checked()
     except Exception as exc:
-        logging.warning("Checkbox '%s' unavailable: %s", search_pattern, str(exc)[:160])
+        logging.warning("0%%-Filter konnte nicht aktiviert werden: %s", str(exc)[:180])
     return False
 
 
-def apply_store_filters(page, retailer):
-    result = {"zero_percent_selected": False, "gpu_facets_selected": [],
-              "price_ascending_requested": True}
-    result["zero_percent_selected"] = set_checkbox(page, r"^\s*0\s*%\s*Finanzierung")
-    if not result["zero_percent_selected"]:
-        logging.warning("%s: 0%% filter not verified, results may include interest-bearing financing", retailer)
+def listing_links(page, domain):
+    """Read the displayed PC cards; hardware validation happens on product pages."""
+    rows = page.locator('a[href]').evaluate_all("""elements => elements.slice(0,2500).map(a => {
+       const card = a.closest('article,li,[data-testid*="product"],[class*="product"],[class*="Product"]') || a;
+       return {href:a.href, title:(a.innerText||a.getAttribute('aria-label')||'').trim(),
+               card:(card.innerText||'').trim().slice(0,1200)};
+    })""")
+    found = {}
+    for item in rows:
+        href = item.get("href", "")
+        p = urlsplit(href)
+        if p.netloc.lower() != domain:
+            continue
+        if not re.search(r"/(?:product|produkt|p|de/product|gaming-pc|artikel|gaming-pcs|gaming)/", p.path, re.I):
+            continue
+        desc = (item.get("title", "") + " " + item.get("card", ""))
+        if not (GPU.search(desc) or ("gaming" in desc.lower() and "pc" in desc.lower())):
+            continue
+        found[href.split("#")[0]] = desc[:300]
+    return list(found.items())[:50]
 
-    # Some shops have radio-button facets or only one GPU checkbox at a time.
-    # Attempt only genuine checkboxes; do not assume all GPU models are selected.
-    for model in ALLOWED_GPU_LABELS:
-        pattern = r"(?<![A-Z0-9])" + re.escape(model).replace(r"\ ", r"\s*") + r"(?![\w])"
-        if set_checkbox(page, pattern):
-            result["gpu_facets_selected"].append(model)
-            if is_blocked(page):
-                break
-    logging.info("%s sidebar filtering: %s", retailer, result)
+
+def numeric_price(value):
+    if not value:
+        return None
+    match = PRICE.search(str(value))
+    if not match:
+        return None
+    number = float(match.group(1).replace(".", "") + "." + (match.group(2) or "00"))
+    return number if 300 <= number <= 2100 else None
+
+
+def product_schema(page):
+    """Use product-linked structured prices, not random financing figures on the page."""
+    try:
+        scripts = page.locator('script[type="application/ld+json"]').all_text_contents()
+        def walk(data):
+            if isinstance(data, list):
+                for part in data:
+                    yield from walk(part)
+            elif isinstance(data, dict):
+                typ = data.get("@type", [])
+                if typ == "Product" or (isinstance(typ, list) and "Product" in typ):
+                    yield data
+                for part in data.values():
+                    yield from walk(part)
+        for script in scripts[:15]:
+            try:
+                for product in walk(json.loads(script)):
+                    offers = product.get("offers", {})
+                    if isinstance(offers, list):
+                        offers = next((o for o in offers if isinstance(o, dict)), {})
+                    if isinstance(offers, dict):
+                        return product, offers
+            except (ValueError, TypeError):
+                continue
+    except Exception:
+        pass
+    return {}, {}
+
+
+def verify_product(page, url, retailer):
+    response = page.goto(url, wait_until="domcontentloaded", timeout=25000)
+    page.wait_for_timeout(1100)
+    if (response and response.status in (403, 429, 404)) or blocked(page):
+        return None
+    text = page.locator("body").inner_text(timeout=6000)[:80000]
+    product, offer = product_schema(page)
+    title = str(product.get("name") or page.title())
+    description = str(product.get("description") or "")
+    combined = title + " " + description + " " + text
+    gpu, ram, cpu = GPU.search(combined), RAM.search(combined), CPU.search(combined)
+    price = numeric_price(offer.get("price"))
+    if not all((gpu, ram, cpu)) or price is None or price > 2000:
+        return None
+
+    available = str(offer.get("availability") or "")
+    if any(w in available.lower() for w in ("outofstock", "soldout", "discontinued", "preorder")):
+        return None
+    # Without a positive stock signal, do not claim delivery availability.
+    in_stock = "InStock" in available or bool(re.search(r"\bsofort\s*lieferbar\b|\bauf\s*Lager\b", text[:12000], re.I))
+
+    # Financing proof is especially tricky: a global banner is not product eligibility.
+    # Require nearby evidence for 0% effective APR and >=24 months on product page,
+    # and seller/availability still cannot be guaranteed from arbitrary descriptions.
+    zero_positions = [m.start() for m in ZERO.finditer(text)]
+    finance_terms = []
+    for pos in zero_positions:
+        snippet = text[max(0, pos - 400):pos + 400]
+        finance_terms += [int(n) for n in TERM.findall(snippet)]
+    months = max(finance_terms) if finance_terms else None
+    zero_financing_evidence = bool(months and months >= 24 and zero_positions)
+
+    result = {
+        "retailer": retailer, "url": url, "title": title[:180],
+        "price": price, "gpu": gpu.group(0), "ram": ram.group(0),
+        "cpu": cpu.group(0), "months_seen": months,
+        "zero_financing_evidence": zero_financing_evidence,
+        "in_stock_evidence": in_stock,
+        "seen_at": datetime.now(timezone.utc).isoformat(),
+        "status": "needs_finance_and_seller_confirmation",
+    }
+    # Even matching 0% text can be global promotional copy and may not apply to
+    # this product, marketplace seller, or personal account. Do not claim verified.
     return result
 
 
-def scroll_listing(page):
-    for fraction in (0.5, 1.0):
-        page.evaluate("(f) => window.scrollTo(0, document.body.scrollHeight * f)", fraction)
-        page.wait_for_timeout(600)
-    page.evaluate("window.scrollTo(0, 0)")
-
-
-def products_on_page(page, retailer):
-    entries = page.locator("a[href]").evaluate_all("""els => els.slice(0,2500).map(el => {
-      const area = el.closest('article,li,[data-testid*="product"],[class*="product"],[class*="Product"]') || el;
-      return {url:el.href,title:(el.innerText||el.getAttribute('aria-label')||'').trim(),
-              context:(area.innerText||'').trim().slice(0,1300)};
-    })""")
-    domain = urlsplit(page.url).netloc.lower()
-    result = {}
-    for entry in entries:
-        url = entry.get("url") or ""
-        if urlsplit(url).netloc.lower() != domain:
-            continue
-        description = " ".join((entry.get("title", ""), entry.get("context", "")))
-        gpu = GPU.search(description)
-        if not gpu:
-            continue
-        if not re.search(r"/(?:product|produkt|p|de/product|gaming-pc|artikel|pc-systeme|gaming-pcs|gaming-pc-systeme|gaming)/",
-                         urlsplit(url).path, re.I):
-            continue
-        key = clean_url(url)
-        result[key] = {"retailer": retailer, "url": key,
-                       "title": entry.get("title", "")[:180],
-                       "gpu_mentioned": gpu.group(0),
-                       "ram_ddr5_32_mentioned": bool(RAM.search(description)),
-                       "visible_text_excerpt": description[:400],
-                       "price_verified": False, "finance_verified": False,
-                       "last_seen": datetime.now(timezone.utc).isoformat()}
-    return list(result.values())
-
-
-def next_page(page, seen):
-    """Follow a visible pagination link only within the current search path."""
-    current = urlsplit(page.url)
-    selectors = ('a[rel="next"], a[aria-label*="Weiter"], '
-                 'a[aria-label*="weiter"], a[aria-label*="Next"], a[title*="Weiter"]')
+def send_telegram(text):
+    """Only reserved for eventually verified offers; not used for unverified ones."""
     try:
-        links = page.locator(selectors)
-        for index in range(min(links.count(), 12)):
-            link = links.nth(index)
-            if not link.is_visible():
-                continue
-            target = urljoin(page.url, link.get_attribute("href") or "")
-            p = urlsplit(target)
-            if p.netloc.lower() == current.netloc.lower() and p.path == current.path and target not in seen:
-                return target
-    except Exception as exc:
-        logging.warning("No usable pagination: %s", str(exc)[:120])
-    return None
-
-
-def save(state):
-    DATA.mkdir(exist_ok=True)
-    STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        config = json.loads(TELEGRAM_CONFIG.read_text(encoding="utf-8"))
+        token, chat_id = config["token"], config["chat_id"]
+        response = requests.post(
+            "https://api.telegram.org/bot" + token + "/sendMessage",
+            json={"chat_id": str(chat_id), "text": text, "disable_web_page_preview": True},
+            timeout=10)
+        response.raise_for_status()
+        return response.json().get("ok", False)
+    except (OSError, KeyError, ValueError, requests.RequestException) as exc:
+        logging.warning("Telegram nicht konfiguriert oder fehlgeschlagen: %s", type(exc).__name__)
+        return False
 
 
 def main():
@@ -163,11 +202,12 @@ def main():
                         handlers=[logging.FileHandler(DATA / "browser-monitor.log", encoding="utf-8"),
                                   logging.StreamHandler()])
     try:
-        state = json.loads(STATE.read_text(encoding="utf-8"))
+        state = json.loads(STATE_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        state = {"candidates": {}, "checks": {}}
+        state = {}
     state.setdefault("candidates", {})
     state.setdefault("checks", {})
+    state.setdefault("notified", {})
 
     with sync_playwright() as driver:
         try:
@@ -175,66 +215,62 @@ def main():
                 str(PROFILE), channel="chrome", headless=False,
                 locale="de-DE", viewport={"width": 1280, "height": 850})
         except Exception as exc:
-            logging.warning("Chrome startup failed: %s; trying bundled Chromium", str(exc)[:150])
+            logging.warning("Chrome start failure: %s. Trying Chromium.", str(exc)[:150])
             context = driver.chromium.launch_persistent_context(
-                str(PROFILE), headless=False, locale="de-DE", viewport={"width": 1280, "height": 850})
+                str(PROFILE), headless=False, locale="de-DE",
+                viewport={"width": 1280, "height": 850})
         page = context.pages[0] if context.pages else context.new_page()
         try:
-            logging.info("Browser monitor started; keep laptop awake. Ctrl+C to stop.")
             while True:
                 started = time.monotonic()
                 for retailer, search_url in SOURCES:
                     status = "unknown"
                     count = 0
-                    pages = 0
-                    filters = {"zero_percent_selected": False, "gpu_facets_selected": []}
-                    target = search_url
-                    seen = set()
                     try:
-                        for index in range(PAGES_PER_SOURCE):
-                            if target in seen:
-                                break
-                            seen.add(target)
-                            response = page.goto(target, wait_until="domcontentloaded", timeout=30000)
-                            page.wait_for_timeout(1600)
-                            status = str(response.status) if response else "no-response"
-                            if (response and response.status in (403, 429)) or is_blocked(page):
-                                status = "blocked"
-                                logging.warning("%s blocked. Stopping requests.", retailer)
-                                break
-                            if response and response.status == 404:
-                                logging.warning("%s: page not found", retailer)
-                                break
-                            if index == 0:
-                                filters = apply_store_filters(page, retailer)
-                                if is_blocked(page):
-                                    status = "blocked"
-                                    break
-                            scroll_listing(page)
-                            items = products_on_page(page, retailer)
-                            for item in items:
-                                state["candidates"][item["url"]] = item
-                            count += len(items)
-                            pages += 1
-                            target = next_page(page, seen)
-                            if not target:
-                                break
-                            time.sleep(2)
+                        response = page.goto(search_url, wait_until="domcontentloaded", timeout=25000)
+                        page.wait_for_timeout(1500)
+                        if (response and response.status in (403, 429, 404)) or blocked(page):
+                            status = "blocked_or_missing"
+                            logging.warning("%s: page blocked or missing", retailer)
+                            continue
+                        status = str(response.status) if response else "no-response"
+                        filter_selected = enable_zero_percent(page)
+                        if not filter_selected:
+                            logging.warning("%s: 0%% filter not confirmed; skipping results", retailer)
+                            continue
+                        if blocked(page):
+                            status = "blocked"
+                            continue
+                        page.wait_for_timeout(1300)
+                        domain = urlsplit(search_url).netloc.lower()
+                        items = listing_links(page, domain)
+                        logging.info("%s: %d possible PC links after 0%% filter", retailer, len(items))
+                        for product_url, listing in items[:15]:
+                            try:
+                                result = verify_product(page, product_url, retailer)
+                                if result:
+                                    state["candidates"][product_url] = result
+                                    count += 1
+                                    logging.info("Candidate (not yet verified): %s | EUR %.2f | %s",
+                                                 result["gpu"], result["price"], product_url)
+                                # Absolutely no alerts based on financing banners alone.
+                            except Exception as exc:
+                                logging.warning("Product check failed %s: %s", product_url, str(exc)[:130])
+                            time.sleep(1)
                     except Exception as exc:
                         status = "error"
-                        logging.warning("%s error: %s", retailer, str(exc)[:200])
-                    state["checks"][retailer] = {"status": status, "candidate_links": count,
-                                                  "pages": pages, "filters": filters,
-                                                  "checked_at": datetime.now(timezone.utc).isoformat()}
-                    state["candidates"] = dict(list(state["candidates"].items())[-500:])
-                    save(state)
-                    logging.info("%s: %d possible links, status %s; no confirmed alerts.", retailer, count, status)
+                        logging.warning("%s: %s", retailer, str(exc)[:200])
+                    finally:
+                        state["checks"][retailer] = {"status": status, "candidates": count,
+                                                     "checked_at": datetime.now(timezone.utc).isoformat()}
+                        state["candidates"] = dict(list(state["candidates"].items())[-300:])
+                        STATE_PATH.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
                     time.sleep(2)
-                delay = max(5, INTERVAL - (time.monotonic() - started))
-                logging.info("Next scan in %.0fs. No finance-verified alerts enabled.", delay)
+                delay = max(5, INTERVAL_SEC - (time.monotonic() - started))
+                logging.info("Scan complete; next in %.0fs. Confirmed financing alerts not enabled.", delay)
                 time.sleep(delay)
         except KeyboardInterrupt:
-            logging.info("Monitor stopped by user")
+            logging.info("Stopped")
         finally:
             context.close()
 
