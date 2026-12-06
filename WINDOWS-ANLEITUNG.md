@@ -39,3 +39,9 @@ Unter `local-data/candidates.json` stehen *mögliche* Produktlinks; unter `local
 Das lokale Skript fordert für MediaMarkt und Saturn `sort=currentprice+asc` an (**günstigste Preise zuerst**). Ob der Shop den Parameter annimmt, muss im sichtbaren Browser geprüft werden; der Monitor behauptet keine bestätigte Sortierung. Pro Shop werden höchstens zwei öffentlich verlinkte Ergebnisseiten gelesen, falls ein eindeutiger „Weiter“-Link angeboten wird. Die Kandidatenliste ist weiterhin **kein bestätigter Marktpreisvergleich** und die Finanzierungsprüfung ist nicht implementiert. Cyberport bleibt nach der Cloudflare-Sperre pausiert; notebooksbilliger bleibt wegen fehlerhafter URLs pausiert. Das Skript stoppt zusätzliche Abrufe bei erkannten Sperrseiten.
 
 Bei bereits installierter Umgebung genügt es, die aktualisierte Datei `local_browser.py` zu ersetzen und danach `windows-starten.bat` erneut auszuführen. `windows-einrichten.bat` muss dafür nicht erneut ausgeführt werden.
+
+## Aktualisierung Dezember 2026: gezielte Händlerfilter
+
+Die lokale Suche verwendet jetzt **`ddr5`** statt `gaming pc rtx 5070` für MediaMarkt und Saturn. Sie fordert **Preis aufsteigend** an und versucht den in der Seitenleiste sichtbaren **0%-Finanzierung-Checkboxfilter** sowie die Checkboxen für RTX 5070/5070 Ti/5080/5090 und RX 9070/9070 XT zu aktivieren. Sind Checkboxen nicht verfügbar oder werden nicht bestätigt, wird das im Log festgehalten. Ob die Händler die GPU-Mehrfachauswahl unterstützen, ist noch nicht live getestet. Auch ein aktivierter 0%-Filter ist **kein Beweis** für eine echte 0%-Finanzierung über mindestens 24 Monate beim konkreten PC.
+
+Die RTX 4070 ist bewusst nicht als Mindest-GPU übernommen, weil der ursprüngliche Suchauftrag RTX-5070-Leistung oder besser voraussetzt. Keine automatischen Kaufalarme ohne ausreichende Finanzierungsprüfung.
