@@ -1,5 +1,39 @@
 {
   "candidates": {},
   "notified": {},
-  "last_scan": "2026-12-06T17:02:52.747126+00:00"
+  "last_scan": "2026-12-06T17:50:44.309839+00:00",
+  "cyberport_watch": {
+    "checked_at": "2026-12-06T17:50:31.196794+00:00",
+    "status": "blocked",
+    "retry_after": "2026-12-06T23:50:31.196794+00:00"
+  },
+  "nbb_watch": {
+    "checked_at": "2026-12-06T17:50:31.274615+00:00",
+    "status": "http_404"
+  },
+  "caseking_watch": {
+    "checked_at": "2026-12-06T17:50:41.716778+00:00",
+    "cards": {
+      "https://www.caseking.de/pc-systeme/gaming-pcs": "70db0ff75739a946279e",
+      "https://www.caseking.de/pc-systeme/gaming-pcs/amd-gaming%E2%80%91pcs": "38a5a30d760313a4b90f",
+      "https://www.caseking.de/pc-systeme/gaming-pcs/amd-gaming%E2%80%91pcs/radeon-gaming%E2%80%91pcs": "1376ed1634cd4d4f0768",
+      "https://www.caseking.de/pc-systeme/gaming-pcs/amd-gaming%E2%80%91pcs/radeon-gaming%E2%80%91pcs/rx-9070-gaming-pcs": "d12fe840f280efd64d8a",
+      "https://www.caseking.de/pc-systeme/gaming-pcs/nvidia-gaming%E2%80%91pcs": "42ec74991f5448b1d9f1",
+      "https://www.caseking.de/pc-systeme/gaming-pcs/nvidia-gaming%E2%80%91pcs/rtx-5090-gaming-pcs": "2e1683a7d3c4cea0fc39",
+      "https://www.caseking.de/pc-systeme/gaming-pcs/nvidia-gaming%E2%80%91pcs/rtx-5080-gaming-pcs": "606cf2d40f2a1e661994",
+      "https://www.caseking.de/pc-systeme/gaming-pcs/nvidia-gaming%E2%80%91pcs/rtx-5070-ti-gaming-pcs": "97323cb592291789d659",
+      "https://www.caseking.de/pc-systeme/gaming-pcs/nvidia-gaming%E2%80%91pcs/rtx-5070-gaming-pcs": "5794004c7af30a440635"
+    },
+    "status": "ok",
+    "visible_products": 9,
+    "changed_products": 9,
+    "pending": [
+      "https://www.caseking.de/pc-systeme/gaming-pcs/amd-gaming%E2%80%91pcs/radeon-gaming%E2%80%91pcs/rx-9070-gaming-pcs",
+      "https://www.caseking.de/pc-systeme/gaming-pcs/nvidia-gaming%E2%80%91pcs",
+      "https://www.caseking.de/pc-systeme/gaming-pcs/nvidia-gaming%E2%80%91pcs/rtx-5090-gaming-pcs",
+      "https://www.caseking.de/pc-systeme/gaming-pcs/nvidia-gaming%E2%80%91pcs/rtx-5080-gaming-pcs",
+      "https://www.caseking.de/pc-systeme/gaming-pcs/nvidia-gaming%E2%80%91pcs/rtx-5070-ti-gaming-pcs",
+      "https://www.caseking.de/pc-systeme/gaming-pcs/nvidia-gaming%E2%80%91pcs/rtx-5070-gaming-pcs"
+    ]
+  }
 }
