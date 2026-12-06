@@ -24,8 +24,8 @@ TELEGRAM_CONFIG = DATA / "telegram.json"
 PROFILE = DATA / "browser-profile"
 INTERVAL_SEC = 300
 SOURCES = [
-    ("MediaMarkt", "https://www.mediamarkt.de/de/search.html?query=ddr5&sort=currentprice+asc"),
-    ("Saturn", "https://www.saturn.de/de/search.html?query=ddr5&sort=currentprice+asc"),
+    ("MediaMarkt", "https://www.mediamarkt.de/de/search.html?query=ddr5"),
+    ("Saturn", "https://www.saturn.de/de/search.html?query=ddr5"),
     # Cyberport paused after an explicit Cloudflare block.
     # notebooksbilliger paused after repeated page-not-found responses.
 ]
@@ -72,6 +72,50 @@ def enable_zero_percent(page):
         logging.warning("0%%-Filter konnte nicht aktiviert werden: %s", str(exc)[:180])
     return False
 
+
+
+def sort_price_ascending(page):
+    """Select shop UI's cheapest-first option after the 0% checkbox.
+    Only count success if the UI or URL reflects the chosen sort.
+    """
+    target = re.compile(r"preis\s*:\s*aufsteigend|preis\s*aufsteigend|preis\s*\(aufsteigend\)", re.I)
+    try:
+        # Some shop versions use a native select with price options.
+        selects = page.locator("select")
+        for idx in range(min(selects.count(), 12)):
+            sel = selects.nth(idx)
+            if not sel.is_visible():
+                continue
+            opts = sel.locator("option").all_text_contents()
+            for text in opts:
+                if target.search(text):
+                    sel.select_option(label=text.strip(), timeout=5000)
+                    page.wait_for_timeout(1600)
+                    return True
+        # Other versions expose a custom sorting dropdown.
+        for pattern in (r"^sortieren", r"beste\s*ergebnisse|beste\s*angebote|relevanz"):
+            triggers = page.get_by_role("button", name=re.compile(pattern, re.I))
+            for idx in range(min(triggers.count(), 8)):
+                control = triggers.nth(idx)
+                if control.is_visible():
+                    control.click(timeout=3000)
+                    page.wait_for_timeout(500)
+                    for role in ("option", "menuitem", "button"):
+                        options = page.get_by_role(role, name=target)
+                        for j in range(min(options.count(), 8)):
+                            opt = options.nth(j)
+                            if opt.is_visible():
+                                opt.click(timeout=3000)
+                                page.wait_for_timeout(1600)
+                                return True
+                    break
+        # If sorting is already set from a saved session, leave it unchanged.
+        if target.search(page.locator("body").inner_text(timeout=3000)[:1200]) and (
+            "sort=currentprice" in page.url or "price_asc" in page.url):
+            return True
+    except Exception as exc:
+        logging.warning("Preissortierung nicht sicher eingestellt: %s", str(exc)[:180])
+    return False
 
 def listing_links(page, domain):
     """Read the displayed PC cards; hardware validation happens on product pages."""
@@ -240,6 +284,14 @@ def main():
                             continue
                         if blocked(page):
                             status = "blocked"
+                            continue
+                        sorted_ok = sort_price_ascending(page)
+                        if not sorted_ok:
+                            logging.warning("%s: Preis aufsteigend nicht bestätigt", retailer)
+                        # Sorting may cause filters to reset. Do not scan without 0%.
+                        filter_still_selected = enable_zero_percent(page)
+                        if not filter_still_selected:
+                            logging.warning("%s: 0%% Filter nach Sortierung nicht bestätigt; überspringe Ergebnisse", retailer)
                             continue
                         page.wait_for_timeout(1300)
                         domain = urlsplit(search_url).netloc.lower()
