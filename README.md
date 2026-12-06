@@ -46,4 +46,4 @@ Ein bloßer Filter `0% Finanzierung` oder ein Shop-Banner belegt diese Bedingung
 
 ## Kosten, Datenschutz und Sicherheit
 
-Keine kostenpflichtigen Monitorservices, kein Login in Händlerkonten, keine Kreditanträge, keine Käufe, keine CAPTCHA-Umgehung. Kostenfreie GitHub-Workflows unterliegen GitHub-Limits. Chrome kann bei Playwright eine `--no-sandbox`-Warnung anzeigen: automatisierten Browser vorläufig nicht dauerhaft unbeaufsichtigt laufen lassen. `local-data/` und `.venv/` dürfen nicht ins öffentliche Repository hochgeladen werden.
+Keine kostenpflichtigen Monitorservices, kein Login in Händlerkonten, keine Kreditanträge, keine Käufe, keine CAPTCHA-Umgehung. Kostenfreie GitHub-Workflows unterliegen GitHub-Limits. Das lokale Skript fordert jetzt `chromium_sandbox=True` und beendet sich, wenn Chrome damit nicht starten kann. Ob es auf dem Windows-Laptop funktioniert und die Warnung verschwindet, muss vor Ort geprüft werden. Keine Sandbox-Abschaltung als Ausweichlösung. `local-data/` und `.venv/` dürfen nicht ins öffentliche Repository hochgeladen werden.
