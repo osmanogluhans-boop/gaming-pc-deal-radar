@@ -35,7 +35,7 @@ SOURCES = [
     ("MediaMarkt", "https://www.mediamarkt.de/de/search.html?query=gaming%20pc%20rtx%205070"),
     ("Saturn", "https://www.saturn.de/de/search.html?query=gaming%20pc%20rtx%205070"),
     ("Cyberport", "https://www.cyberport.de/gaming/gaming-pcs.html?sortBy=PRD-2B1T_de_price_asc&refinementList%5Bfacets.RAM-Standard.values%5D%5B0%5D=DDR5&refinementList%5Bfacets.Prozessorhersteller.values%5D%5B0%5D=AMD&refinementList%5Bfacets.Grafikchip.values%5D%5B0%5D=GeForce%20RTX%205070&refinementList%5Bfacets.Grafikchip.values%5D%5B1%5D=GeForce%20RTX%205070%20Ti&refinementList%5Bfacets.Grafikchip.values%5D%5B2%5D=Radeon%20RX%209070%20XT&refinementList%5Bfacets.Grafikchip.values%5D%5B3%5D=GeForce%20RTX%205090&refinementList%5Bfacets.Grafikchip.values%5D%5B4%5D=GeForce%20RTX%205080&refinementList%5Bfacets.Grafikchip.values%5D%5B5%5D=Radeon%20RX%209070"),
-    ("notebooksbilliger", "https://www.notebooksbilliger.de/pc%2Bsysteme/gaming%2Bpc%2Bpc%2Bsysteme"),
+    ("notebooksbilliger", "https://www.notebooksbilliger.de/gaming%2Bpc"),
     ("Alternate", "https://www.alternate.de/listing.xhtml?q=gaming+pc+rtx+5070"),
     ("Amazon", "https://www.amazon.de/s?k=gaming+pc+rtx+5070+32gb+ddr5"),
     ("CSL", "https://www.csl-computer.com/catalogsearch/result/?q=rtx+5070"),
