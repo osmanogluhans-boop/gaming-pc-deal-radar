@@ -5,7 +5,7 @@ import json
 import logging
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import urlparse, urljoin, quote
 
@@ -14,6 +14,9 @@ from bs4 import BeautifulSoup
 
 STATE = Path("state.json")
 TIMEOUT = 15
+CYBERPORT_URL = "https://www.cyberport.de/gaming/gaming-pcs.html?sortBy=PRD-2B1T_de_price_asc&range%5Bfacets.Arbeitsspeicher.valuesDisplayOrder%5D=22%3A&range%5Bfacets.Gesamtkapazit%25c3%25a4tMassenspeicher.valuesDisplayOrder%5D=43%3A&refinementList%5Bfacets.Grafikchip.values%5D%5B0%5D=Radeon%20RX%209070%20XT&refinementList%5Bfacets.Grafikchip.values%5D%5B1%5D=GeForce%20RTX%205090&refinementList%5Bfacets.Grafikchip.values%5D%5B2%5D=GeForce%20RTX%205070%20Ti&refinementList%5Bfacets.Grafikchip.values%5D%5B3%5D=GeForce%20RTX%205080&refinementList%5Bfacets.Grafikchip.values%5D%5B4%5D=GeForce%20RTX%205070"
+CYBERPORT_INTERVAL = 15 * 60
+CYBERPORT_BLOCK_COOLDOWN = 6 * 60 * 60
 SESSION = requests.Session()
 SESSION.headers.update({
     "User-Agent": "Mozilla/5.0 (compatible; GamingPCDealRadar/1.0; price-monitor; no-login)",
@@ -40,9 +43,8 @@ SOURCES = [
     ("MIFCOM", "https://www.mifcom.de/search?query=rtx%205070"),
     ("Dubaro", "https://www.dubaro.de/"),
     ("Memory PC", "https://www.memorypc.de/"),
-    # Cyberport and notebooksbilliger are NOT actively scanned because direct
-    # access was blocked / wrong links returned errors. Do not retry those
-    # endpoints or imply that alternate data feeds have already been set up.
+    # Cyberport uses scan_cyberport with low request rate.
+    # notebooksbilliger is paused while its listing URLs are unverified.
 ]
 
 def fetch(url):
@@ -152,6 +154,81 @@ def check_offer(url, vendor):
         "seen_at":datetime.now(timezone.utc).isoformat()
     }
 
+
+def cyberport_products(soup):
+    """Fingerprint PDP cards from listing, not whole page HTML."""
+    found = {}
+    for a in soup.select('a[href*="/pdp/"]'):
+        href = urljoin("https://www.cyberport.de", a.get("href", "")).split("?")[0]
+        if urlparse(href).netloc != "www.cyberport.de":
+            continue
+        card = a.find_parent(["article", "li"]) or a.parent
+        label = " ".join((a.get_text(" ", strip=True), card.get_text(" ", strip=True)[:350] if card else ""))
+        if not GPU.search(label + " " + href.replace("-", " ")):
+            continue
+        found[href] = hashlib.sha256(label[:550].encode()).hexdigest()[:20]
+    return dict(list(found.items())[:80])
+
+
+def scan_cyberport(state, candidates):
+    """Fetch listing every 15m; detail pages only for changes; respect 403 cooldown."""
+    now = datetime.now(timezone.utc)
+    watch = state.setdefault("cyberport_watch", {})
+    last = watch.get("checked_at")
+    if last:
+        try:
+            if (now - datetime.fromisoformat(last)).total_seconds() < CYBERPORT_INTERVAL:
+                return
+        except ValueError:
+            pass
+    retry_at = watch.get("retry_after")
+    if retry_at:
+        try:
+            if now < datetime.fromisoformat(retry_at):
+                return
+        except ValueError:
+            pass
+    watch["checked_at"] = now.isoformat()
+    try:
+        res = SESSION.get(CYBERPORT_URL, timeout=TIMEOUT, allow_redirects=True)
+    except requests.RequestException as exc:
+        watch["status"] = "network_error"
+        LOG.warning("Cyberport unavailable: %s", str(exc)[:120])
+        return
+    if res.status_code in (403, 429):
+        watch["status"] = "blocked"
+        watch["retry_after"] = (now + timedelta(seconds=CYBERPORT_BLOCK_COOLDOWN)).isoformat()
+        LOG.warning("Cyberport HTTP %s, pause 6h; no bypass.", res.status_code)
+        return
+    if res.status_code != 200 or "text/html" not in res.headers.get("content-type", ""):
+        watch["status"] = f"http_{res.status_code}"
+        return
+    soup = BeautifulSoup(res.text[:2_500_000], "html.parser")
+    if any(v in soup.get_text(" ", strip=True)[:1800].lower() for v in
+           ("sorry, you have been blocked", "attention required", "access denied")):
+        watch["status"] = "blocked"
+        watch["retry_after"] = (now + timedelta(seconds=CYBERPORT_BLOCK_COOLDOWN)).isoformat()
+        return
+    cards = cyberport_products(soup)
+    if not cards:
+        watch["status"] = "no_visible_products"
+        LOG.warning("Cyberport: no parsable PDP cards; previous baseline unchanged.")
+        return
+    previous = watch.get("cards", {})
+    changed = [url for url, fingerprint in cards.items() if previous.get(url) != fingerprint]
+    watch["cards"] = cards
+    watch["status"] = "ok"
+    watch["visible_products"] = len(cards)
+    watch["changed_products"] = len(changed)
+    LOG.info("Cyberport: %d visible, %d changed; max 3 PDP checks", len(cards), len(changed))
+    for url in changed[:3]:
+        data = check_offer(url, "Cyberport")
+        if data:
+            key = hashlib.sha256(url.encode()).hexdigest()[:20]
+            candidates[key] = data
+    # No alert without independently confirmed zero-percent 24m financing.
+
+
 def telegram(text):
     token=os.environ.get("TELEGRAM_BOT_TOKEN","").strip()
     chat=os.environ.get("TELEGRAM_CHAT_ID","").strip()
@@ -194,6 +271,7 @@ def main():
             if data["verified_financing"] and (not prev or data["price"] < prev.get("price",10**9)-50):
                 msg=f"Gaming-PC-Deal bestätigt\n{data['vendor']} · {data['price']:.2f} EUR\n{data['name']}\n{data['url']}"
                 if telegram(msg): state.setdefault("notified",{})[key]=data["price"]
+    scan_cyberport(state, candidates)
     state["last_scan"]=datetime.now(timezone.utc).isoformat()
     # Limit public output to non-sensitive, product discovery metadata.
     state["candidates"]=dict(list(candidates.items())[-250:])
