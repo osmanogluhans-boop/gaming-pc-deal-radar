@@ -47,7 +47,7 @@ def valid_saved_search(url, retailer):
     params = parse_qs(parsed.query, keep_blank_values=True)
     if params.get("query", [""])[0].strip().lower() != "ddr5":
         return False, "DDR5 fehlt"
-    if params.get("sort", [""])[0].lower().replace(" ", "") != "currentprice+asc":
+    if params.get("sort", [""])[0].lower().replace(" ", "").replace("+", "") != "currentpriceasc":
         return False, "Preissortierung fehlt"
     campaign = unquote_plus(params.get("wsvCampaign", [""])[0])
     if not re.search(r"0\s*%+\s*Finanzierung", campaign, re.I):
