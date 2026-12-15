@@ -1,15 +1,15 @@
 {
   "candidates": {},
   "notified": {},
-  "last_scan": "2026-12-15T22:43:30.121378+00:00",
+  "last_scan": "2026-12-15T23:58:31.248145+00:00",
   "cyberport_watch": {
     "checked_at": "2026-12-15T22:43:30.075716+00:00",
     "status": "blocked",
     "retry_after": "2026-12-16T04:43:30.075716+00:00"
   },
   "nbb_watch": {
-    "checked_at": "2026-12-14T23:09:16.070906+00:00",
-    "status": "http_404",
+    "checked_at": "2026-12-15T23:58:22.305768+00:00",
+    "status": "no_visible_desktop_cards",
     "retry_after": "2026-12-15T23:09:16.070906+00:00"
   },
   "caseking_watch": {
