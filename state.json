@@ -13,11 +13,26 @@
       "page_months": null,
       "availability": "https://schema.org/InStock",
       "verified_financing": false,
-      "seen_at": "2026-12-17T12:10:29.489971+00:00"
+      "seen_at": "2026-12-17T13:58:21.871619+00:00"
+    },
+    "a52818458086cad43129": {
+      "vendor": "Memory PC",
+      "url": "https://www.memorypc.de/p/ai-workstation-intel-core-i9-14900kf-rtx-5090-128-gb-ddr5-569343/",
+      "name": "AI Workstation | Intel Core i9 14900KF | RTX 5090 | 128 GB DDR5",
+      "price": 1399.0,
+      "gpu": "RTX 5090",
+      "cpu": "Core i9 14900KF",
+      "ram": "128 GB DDR5",
+      "ssd": "2000 GB SSD",
+      "page_zero_percent": false,
+      "page_months": null,
+      "availability": "https://schema.org/InStock",
+      "verified_financing": false,
+      "seen_at": "2026-12-17T13:58:21.119408+00:00"
     }
   },
   "notified": {},
-  "last_scan": "2026-12-17T13:02:06.938334+00:00",
+  "last_scan": "2026-12-17T13:58:22.215705+00:00",
   "cyberport_watch": {
     "checked_at": "2026-12-17T12:10:29.831149+00:00",
     "status": "blocked",
