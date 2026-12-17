@@ -1,7 +1,23 @@
 {
-  "candidates": {},
+  "candidates": {
+    "c022dcea11514cffbfcc": {
+      "vendor": "Memory PC",
+      "url": "https://www.memorypc.de/p/ai-workstation-amd-ryzen-9-9950x-rtx-5090-64-gb-ddr5-569346/",
+      "name": "AI Workstation | AMD Ryzen 9 9950X | RTX 5090 | 64 GB DDR5",
+      "price": 1199.0,
+      "gpu": "RTX 5090",
+      "cpu": "Ryzen 9 9950X",
+      "ram": "64 GB DDR5",
+      "ssd": "2000 GB SSD",
+      "page_zero_percent": false,
+      "page_months": null,
+      "availability": "https://schema.org/InStock",
+      "verified_financing": false,
+      "seen_at": "2026-12-17T11:30:26.893458+00:00"
+    }
+  },
   "notified": {},
-  "last_scan": "2026-12-17T10:56:21.128269+00:00",
+  "last_scan": "2026-12-17T11:30:28.139945+00:00",
   "cyberport_watch": {
     "checked_at": "2026-12-17T05:43:31.089198+00:00",
     "status": "blocked",
