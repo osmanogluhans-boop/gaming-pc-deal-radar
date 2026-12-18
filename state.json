@@ -13,7 +13,7 @@
       "page_months": null,
       "availability": "https://schema.org/InStock",
       "verified_financing": false,
-      "seen_at": "2026-12-18T10:48:09.254942+00:00"
+      "seen_at": "2026-12-18T12:04:21.695601+00:00"
     },
     "a52818458086cad43129": {
       "vendor": "Memory PC",
@@ -32,7 +32,7 @@
     }
   },
   "notified": {},
-  "last_scan": "2026-12-18T11:24:00.092336+00:00",
+  "last_scan": "2026-12-18T12:04:24.074665+00:00",
   "cyberport_watch": {
     "checked_at": "2026-12-18T07:31:58.818491+00:00",
     "status": "blocked",
